@@ -40,8 +40,11 @@ Merkmale
 Voraussetzungen
 ---------------
 - 68020 oder besser
-- MUI 5 (muimaster.library V20) mit NList.mcc und BetterString.mcc
-  (beide im MUI-5-Paket "contrib" enthalten)
+- MUI 5 (muimaster.library V20) mit NList.mcc, BetterString.mcc und
+  TextEditor.mcc (alle im MUI-5-Paket "contrib" enthalten)
+- MorphOS-Version: MorphOS 3.x mit installiertem NList.mcc,
+  BetterString.mcc und TextEditor.mcc; sie nutzt das OpenSSL des Systems,
+  kein AmiSSL
 - AmiSSL 5 und ein laufender TCP/IP-Stack (Roadshow, AmiTCP, ...)
 
 Installation
@@ -380,13 +383,6 @@ Bekannte Fehler
   allem beim Scrollen.  NList zeichnet bei den Streifen, aus denen die
   Vorschau besteht, ab und zu die unterste Zeile nicht.  Das Bild selbst
   ist in Ordnung; nach einem vollständigen Neuzeichnen ist es richtig.
-- MorphOS (gemeldet; möglicherweise MorphOS-spezifische Probleme, da
-  Amatrix bisher nur mit MUI 5 unter OS 3 getestet ist und MorphOS ein
-  eigenes MUI hat):
-  - Die Raumliste im Hauptfenster zeigt ihre Einträge ohne Text.  Die
-    Zeilen lassen sich auswählen, die Namen sind aber nicht zu sehen.
-  - Die Space-Auswahl über der Raumliste zeigt den letzten Space doppelt
-    und lässt einen anderen weg.
 
 Quellcode und Fehlermeldungen: https://github.com/OliverUrbann/Amatrix
 
