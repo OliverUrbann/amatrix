@@ -199,7 +199,9 @@ class Os4Vm:
         self.procs.append(subprocess.Popen(["fs-uae", os.path.join(OS4ENV, "os4.fs-uae"),
                                             # the Workbench screen is 1280x720: shown 1:1, so
                                             # screenshots have the real pixels
-                                            "--window_width=1280", "--window_height=720"], cwd=OS4ENV,
+                                            "--window_width=1280", "--window_height=720"]
+                                           # to try options, e.g. --uae_slirp_implementation=builtin
+                                           + os.environ.get("AMX_FSUAE_ARGS", "").split(), cwd=OS4ENV,
                                            env=dict(os.environ, DISPLAY=self.display),
                                            stdout=open(os.path.join(OS4ENV, "fsuae.out"), "w"),
                                            stderr=subprocess.STDOUT))
