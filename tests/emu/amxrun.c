@@ -184,8 +184,15 @@ int main(int argc, char **argv)
     for (;;) {
         long len;
         char *job, *nl;
-        if (busy) check_done();                     /* first: a finished test is reported at once */
-        job = request("GET", "/next", NULL, 0, &len);
+        if (busy) {                                 /* a finished test is reported at once; between */
+            int k;                                  /* requests look for it here (few connections) */
+            for (k = 0; k < 10 && busy; k++) {
+                check_done();
+                if (busy) Delay(5);
+            }
+        }
+        /* idle: the host holds the request until there is a job (long poll) */
+        job = request("GET", busy ? "/next?b" : "/next", NULL, 0, &len);
         if (!job) { Delay(100); continue; }
         nl = strchr(job, '\n');
         if (nl) *nl = 0;
@@ -208,7 +215,7 @@ int main(int argc, char **argv)
             else free(request("POST", "/nofile", "", 0, &n_dummy));
         }
         else if (!strcmp(job, "QUIT")) { free(job); break; }
-        else Delay(busy ? 10 : 50);                 /* a test runs: look again soon */
+        else if (!busy) Delay(10);                  /* (WAIT after the long poll) */
         free(job);
     }
     net_cleanup();

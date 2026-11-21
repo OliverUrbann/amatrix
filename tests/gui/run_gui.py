@@ -1238,7 +1238,8 @@ async def scenario(ctx, amiga, srv, me):
     check(st.startswith("Online"), f"GUI still answers after loading older messages ({st!r})")
     await amiga.shot("07b-altraum-older")
 
-    # older messages: 45 in a room, the window loads the newest 30, the button the rest
+    # older messages: 75 in a room while its window is closed (they come by sync, a gap
+    # in it filled); the window shows the newest (cache 40, page 30), the button the rest
     archiv = await p.create_room(invite=[me.user_id], encrypted=True, name="Archiv")
     async def accept_archiv():
         rc, _ = await amiga.rexx("ACCEPT Archiv")
@@ -1247,8 +1248,9 @@ async def scenario(ctx, amiga, srv, me):
     ok = await p.wait(lambda: p.joined(archiv, me.user_id), 240)
     check(ok, "joined Archiv")
     await p.refresh_devices(me.user_id)
+    await amiga.rexx("CLOSECHAT Archiv")     # it may have opened on accepting
     ids = {}
-    for i in range(1, 46):
+    for i in range(1, 76):
         if i == 6:                           # a reply to the message before it (on the same older page)
             await p.c.room_send(archiv, "m.room.message", {
                 "msgtype": "m.text", "body": "Nachricht 06",
@@ -1256,15 +1258,19 @@ async def scenario(ctx, amiga, srv, me):
             continue
         ids[i] = await p.send(archiv, f"Nachricht {i:02d}")
     await p.sync(1000)
-    await amiga.rexx("OPENCHAT Archiv")      # the window may have opened on accepting; reopen = front
+    async def archiv_last():                 # all arrived (by sync) before the window opens
+        rc, r = await amiga.rexx("ROOMLINE Archiv")
+        return "Nachricht 75" in r
+    check(await amiga.until(archiv_last, 300), "Archiv: the newest message arrived (room list)")
+    await amiga.rexx("OPENCHAT Archiv")
 
     async def archiv_lines():
         rc, r = await amiga.rexx("CHATLINES Archiv")
         return int(r) if r.isdigit() else 0
-    async def has45():
+    async def has_all():
         rc, r = await amiga.rexx("FIRSTLINE Archiv")
         n = await archiv_lines()
-        return n >= 45 and "Nachricht 01" in r and n      # cached messages alone are already 40
+        return n >= 75 and "Nachricht 01" in r and n
     n1 = await amiga.until(lambda: archiv_lines(), 180)
     await asyncio.sleep(20)                  # let live messages and the first history page settle
     n1 = await archiv_lines()
@@ -1274,15 +1280,15 @@ async def scenario(ctx, amiga, srv, me):
     await amiga.shot("08-archiv-before")
     rc, _ = await amiga.rexx("OLDER Archiv")
     check(rc == "0", "pressed 'Ältere Nachrichten laden'")
-    n2 = await amiga.until(has45, 60)
-    for _ in range(2):                      # the cache may have shown part of a page: press again
+    n2 = await amiga.until(has_all, 60)
+    for _ in range(4):                      # a page at a time (and the cache may have shown part of one)
         if n2:
             break
         await amiga.rexx("OLDER Archiv")
-        n2 = await amiga.until(has45, 60)
+        n2 = await amiga.until(has_all, 60)
     rc, first2 = await amiga.rexx("FIRSTLINE Archiv")
     check(n2 and "Nachricht 01" in first2, f"older messages loaded on top ({n2} lines, top: {first2!r})")
-    rc, tx = await amiga.rexx("TEXTS Archiv 80")
+    rc, tx = await amiga.rexx("TEXTS Archiv 200")   # from the top (the result holds ~50 lines)
     tl = tx.split("|")
     i6 = next((k for k, t in enumerate(tl) if "Nachricht 06" in t), -1)
     q = tl[i6 - 1] if i6 > 0 else ""
@@ -1757,6 +1763,13 @@ async def main():
             vm.start()
             if not await remote.wait_ready(600):
                 print("the emulated system did not come up")
+                vm.stop()
+                return 2
+            ok, rep = await remote.health(vm)     # sound before Amatrix: a crash later is its own
+            with open(os.path.join(TOP, "build", tgt, "gui-boot.txt"), "w", encoding="latin-1") as f:
+                f.write(rep)
+            if not ok:
+                print(f"the emulated system is not sound before Amatrix starts, see build/{tgt}/gui-boot.txt")
                 vm.stop()
                 return 2
             remote.put(vm.cert_path or f"AmiSSL:Certs/{srv.ca_hash_name()}", open(srv.ca_pem, "rb").read())

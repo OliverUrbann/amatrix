@@ -15,7 +15,7 @@ Environments (from the Nextcloud claude-env): OS4ENV = Emulation/AmigaOS4-Linux
 Emulation/MorphOS-macOS (morphos-hd.img, boot.img; QEMU pegasos2), TESTENV = the OS 3
 test environment (used to copy amxrun onto the OS 4 disk before booting).
 """
-import asyncio, os, zlib, shutil, subprocess, tempfile, threading, time
+import asyncio, os, re, zlib, shutil, subprocess, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -31,7 +31,7 @@ class Remote:
 
     def __init__(self):
         self.jobs = []                      # bytes, served in order
-        self.lock = threading.Lock()
+        self.lock = threading.Condition()   # (notified when a job comes)
         self.result = None
         self.result_ev = threading.Event()
         self.sh_result = None
@@ -48,8 +48,14 @@ class Remote:
                 pass
 
             def do_GET(self):
+                # long poll: wait a while for a job (few connections: QEMU-UAE's SLIRP
+                # has been seen to crash), not while a test runs (/next?b: amxrun
+                # looks for its end in between)
                 remote.last_poll = time.time()
+                end = time.time() + (0 if "?b" in self.path else 5)
                 with remote.lock:
+                    while not remote.jobs and time.time() < end:
+                        remote.lock.wait(end - time.time())
                     body = remote.jobs.pop(0) if remote.jobs else b"WAIT\n"
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(body)))
@@ -87,6 +93,7 @@ class Remote:
         with self.lock:
             self.files[path] = data
             self.jobs.insert(0, job) if first else self.jobs.append(job)
+            self.lock.notify_all()
 
     async def wait_ready(self, timeout):
         """True once amxrun has asked for work."""
@@ -97,6 +104,21 @@ class Remote:
             await asyncio.sleep(2)
         return False
 
+    async def health(self, vm, settle=60):
+        """After booting: wait a while, then is the system still sound (crash log) and
+        does its network work (ping)?  Before the program under test starts, so a
+        crash after that is the program's.  Returns (ok, report)."""
+        await asyncio.sleep(settle)
+        ping = await self.sh(f"ping -c 3 {GUEST_HOST}", timeout=60)
+        ok = "# rc=0" in ping
+        report = f"--- after {settle}s: ping {GUEST_HOST}\n{ping}"
+        for cmd in vm.diag:
+            out = await self.sh(cmd, timeout=30)
+            report += f"--- {cmd}\n" + out
+            if re.search(r"Grim Reaper|crashed|DSI|ISI exception|Alert", out):
+                ok = False
+        return ok, report
+
     async def run(self, cmd, files=None, timeout=600):
         """Puts the files, runs cmd; returns its output (ends with '# rc=N')."""
         for path, data in (files or {}).items():
@@ -104,6 +126,7 @@ class Remote:
         self.result_ev.clear()
         with self.lock:
             self.jobs.append(f"RUN {cmd}\n".encode("latin-1"))
+            self.lock.notify_all()
         ok = await asyncio.get_running_loop().run_in_executor(None, self.result_ev.wait, timeout)
         return self.result if ok else "not ok - test program timed out (no result from the emulator)"
 
@@ -112,6 +135,7 @@ class Remote:
         self.sh_ev.clear()
         with self.lock:
             self.jobs.insert(0, f"SH {cmd}\n".encode("latin-1"))
+            self.lock.notify_all()
         ok = await asyncio.get_running_loop().run_in_executor(None, self.sh_ev.wait, timeout)
         return self.sh_result if ok else "(no answer)"
 
@@ -120,12 +144,14 @@ class Remote:
         self.file_ev.clear()
         with self.lock:
             self.jobs.insert(0, f"FETCH {path}\n".encode("latin-1"))
+            self.lock.notify_all()
         ok = await asyncio.get_running_loop().run_in_executor(None, self.file_ev.wait, timeout)
         return self.file_data if ok else None
 
     def quit(self):
         with self.lock:
             self.jobs.append(b"QUIT\n")
+            self.lock.notify_all()
 
     def close(self):
         self.httpd.shutdown()

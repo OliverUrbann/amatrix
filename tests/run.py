@@ -158,6 +158,12 @@ async def start_remote(target):
         vm.screenshot(os.path.join(TOP, "build", target, "emu-start.png"))
         vm.stop()
         raise RuntimeError(f"amxrun in the emulated {target} did not report (screenshot build/{target}/emu-start.png)")
+    ok, rep = await remote.health(vm, 30)       # sound before the tests: a crash later is theirs
+    with open(os.path.join(TOP, "build", target, "emu-boot.txt"), "w", encoding="latin-1") as f:
+        f.write(rep)
+    if not ok:
+        vm.stop()
+        raise RuntimeError(f"the emulated {target} is not sound after booting, see build/{target}/emu-boot.txt")
     REMOTE[target] = (remote, vm)
 
 
