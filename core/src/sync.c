@@ -88,6 +88,67 @@ static void handle_state(AmxClient *c, const char *room_id, const cJSON *events)
     }
 }
 
+/* A timeline "limited": the server left out what came between our last round
+ * and these events.  Fetch it backwards from prev_batch, as far as the newest
+ * message we know (rooms.json "last"), and hand it out like live events,
+ * oldest first, before the timeline itself: so the order stays right and the
+ * GUI needs no special case.  Bounded; a longer gap stays (the history pages
+ * of a chat window still reach it). */
+#define GAP_PAGES 4
+#define GAP_PAGE 50
+
+static void fill_gap(AmxClient *c, const char *room_id, const char *from)
+{
+    const cJSON *l = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(c->rooms, room_id), "last");
+    const cJSON *lts = cJSON_GetObjectItemCaseSensitive(l, "ts");
+    const char *last_id = amx__jstr(l, "id");
+    double last_ts = cJSON_IsNumber(lts) ? lts->valuedouble : 0;
+    cJSON *got, *chron, *x;
+    char *tok, *esc;
+    int page, done = 0, i;
+
+    if (last_ts <= 0) return;                  /* nothing known to join up with */
+    got = cJSON_CreateArray();                 /* newest first */
+    tok = amx__strdup(from);
+    esc = http_escape(room_id);
+    for (page = 0; page < GAP_PAGES && !done && tok; page++) {
+        char *fesc = http_escape(tok), *path = amx__malloc(strlen(esc) + strlen(fesc) + 80);
+        cJSON *r;
+        long st;
+        int n = 0;
+        sprintf(path, "/rooms/%s/messages?dir=b&limit=%d&from=%s", esc, GAP_PAGE, fesc);
+        free(fesc);
+        r = amx__api(c, "GET", path, NULL, 60, &st);
+        free(path);
+        free(tok);
+        tok = NULL;
+        if (st != 200 || !r) { cJSON_Delete(r); break; }
+        cJSON_ArrayForEach(x, cJSON_GetObjectItemCaseSensitive(r, "chunk")) {
+            const cJSON *ts = cJSON_GetObjectItemCaseSensitive(x, "origin_server_ts");
+            const char *id = amx__jstr(x, "event_id");
+            n++;
+            if ((id && last_id && !strcmp(id, last_id)) || (cJSON_IsNumber(ts) && ts->valuedouble < last_ts)) {
+                done = 1;
+                break;
+            }
+            cJSON_AddItemToArray(got, cJSON_Duplicate(x, 1));
+        }
+        if (!n) done = 1;                      /* the beginning of the room */
+        else if (amx__jstr(r, "end")) tok = amx__strdup(amx__jstr(r, "end"));
+        cJSON_Delete(r);
+    }
+    free(esc);
+    free(tok);
+    LOG(c, "gap %s: %d events%s", room_id, cJSON_GetArraySize(got), done ? "" : " (still more)");
+    chron = cJSON_CreateArray();
+    for (i = cJSON_GetArraySize(got) - 1; i >= 0; i--)
+        cJSON_AddItemToArray(chron, cJSON_DetachItemFromArray(got, i));
+    cJSON_Delete(got);
+    if (cJSON_GetArraySize(chron) && amx_backup_available(c)) amx__backup_for_events(c, room_id, chron, 1);
+    cJSON_ArrayForEach(x, chron) amx__handle_room_event(c, room_id, x, 0);
+    cJSON_Delete(chron);
+}
+
 int amx_sync(AmxClient *c, long timeout_ms)
 {
     /* {"room":{"timeline":{"limit":20},"state":{"lazy_load_members":true}}} */
@@ -97,7 +158,7 @@ int amx_sync(AmxClient *c, long timeout_ms)
     char *path;
     long st;
     cJSON *r, *x, *room;
-    int otk = -1, need_fb = 1;
+    int otk = -1, need_fb = 1, first = !c->since;
 
     if (!c->token) return amx__fail(c, "not logged in");
     path = amx__malloc(sizeof filter + (c->since ? strlen(c->since) * 3 : 0) + 80);
@@ -164,10 +225,14 @@ int amx_sync(AmxClient *c, long timeout_ms)
                                  cJSON_GetObjectItemCaseSensitive(r, "rooms"), "join")) {
         handle_state(c, room->string, cJSON_GetObjectItemCaseSensitive(
                                           cJSON_GetObjectItemCaseSensitive(room, "state"), "events"));
-        amx__room_sync_join(c, room->string, room);
-        cJSON_ArrayForEach(x, cJSON_GetObjectItemCaseSensitive(
-                                  cJSON_GetObjectItemCaseSensitive(room, "timeline"), "events"))
-            amx__handle_room_event(c, room->string, x, 0);
+        {
+            const cJSON *tl = cJSON_GetObjectItemCaseSensitive(room, "timeline");
+            amx__room_sync_join(c, room->string, room);       /* (leaves "last" alone) */
+            if (!first && cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(tl, "limited")) && amx__jstr(tl, "prev_batch"))
+                fill_gap(c, room->string, amx__jstr(tl, "prev_batch"));
+            cJSON_ArrayForEach(x, cJSON_GetObjectItemCaseSensitive(tl, "events"))
+                amx__handle_room_event(c, room->string, x, 0);
+        }
         handle_ephemeral(c, room->string, cJSON_GetObjectItemCaseSensitive(
                                               cJSON_GetObjectItemCaseSensitive(room, "ephemeral"), "events"));
     }
