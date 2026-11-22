@@ -1248,7 +1248,12 @@ async def scenario(ctx, amiga, srv, me):
     ok = await p.wait(lambda: p.joined(archiv, me.user_id), 240)
     check(ok, "joined Archiv")
     await p.refresh_devices(me.user_id)
-    await amiga.rexx("CLOSECHAT Archiv")     # it may have opened on accepting
+    async def archiv_win(want_open):         # accepting opens the window once the room is listed
+        rc, r = await amiga.rexx("CHATLINES Archiv")
+        return (r.strip() != "-1") == want_open
+    await amiga.until(lambda: archiv_win(True), 120)
+    await amiga.rexx("CLOSECHAT Archiv")
+    check(await amiga.until(lambda: archiv_win(False), 60), "Archiv: window closed before the messages come")
     ids = {}
     for i in range(1, 76):
         if i == 6:                           # a reply to the message before it (on the same older page)

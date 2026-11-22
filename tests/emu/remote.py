@@ -157,6 +157,13 @@ class Remote:
         self.httpd.shutdown()
 
 
+def fsuae():
+    """FS-UAE 3.2.35 from the environment if there (its builtin SLIRP is stable; 3.1's
+    QEMU SLIRP crashes under load), else the system's"""
+    own = os.path.join(OS4ENV, "fsuae3235x86", "fs-uae")
+    return own if os.access(own, os.X_OK) else "fs-uae"
+
+
 class Os4Vm:
     """AmigaOS 4.1 FE in FS-UAE + QEMU-UAE (headless), network over SLIRP."""
 
@@ -196,7 +203,7 @@ class Os4Vm:
         self.procs.append(subprocess.Popen(["Xvfb", self.display, "-screen", "0", "1280x720x24"],
                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
         time.sleep(2)
-        self.procs.append(subprocess.Popen(["fs-uae", os.path.join(OS4ENV, "os4.fs-uae"),
+        self.procs.append(subprocess.Popen([fsuae(), os.path.join(OS4ENV, "os4.fs-uae"),
                                             # the Workbench screen is 1280x720: shown 1:1, so
                                             # screenshots have the real pixels
                                             "--window_width=1280", "--window_height=720"]

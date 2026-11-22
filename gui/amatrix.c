@@ -90,6 +90,9 @@ static void open_catalog(const char *lang)
 {
     if (!LocaleBase && !(LocaleBase = (LOCALEBASE_T *)OpenLibrary((STRPTR)"locale.library", 38))) return;
     if (catalog) CloseCatalog(catalog);
+    catalog = NULL;
+    /* the built-in language: no catalog (AmigaOS 4 would fall back to the Locale's languages) */
+    if (lang && !strcmp(lang, "english")) return;
     catalog = OpenCatalog(NULL, (STRPTR)"amatrix.catalog", OC_BuiltInLanguage, (ULONG)"english", OC_Version, 1,
                           lang ? OC_Language : TAG_IGNORE, (ULONG)lang, TAG_DONE);
 }
