@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2 (23.11.2026)
+
+- Fixed (MorphOS): opened pictures and files stayed empty in MultiView.
+  Ambient's `OpenWorkbenchObject()` starts the tool without the file; on
+  MorphOS the tool is now started from the shell with it.
+
 ## 0.3.1 (22.11.2026)
 
 - Fixed (MorphOS): the room list went blank (entries there, no text) once a

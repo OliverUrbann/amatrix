@@ -784,7 +784,15 @@ async def scenario(ctx, amiga, srv, me):
     # opened with MultiView (the fallback), shows the way works
     rc, _ = await amiga.rexx("OPENMEDIA Alice 1")
     check(rc == "0", "attachment opened (OPENMEDIA)")
-    await asyncio.sleep(15)
+
+    async def viewer():                     # MultiView titles its window with the file it shows
+        rc, r = await amiga.rexx("WINDOWS")
+        return "notiz.txt" in r
+    if SHOTS.endswith(os.path.join("amiga", "gui-shots")):
+        amiga.log("# OS 3 test environment: no ASCII descriptor in DEVS:DataTypes, MultiView cannot show text")
+    else:
+        check(await amiga.until(viewer, 60), "the viewer shows the file (its window title)")
+    await asyncio.sleep(3)
     await amiga.shot("04d-picture-opened")
     target = os.path.join(amiga.extra, "notiz.txt")
     if os.path.exists(target):

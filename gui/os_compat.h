@@ -43,6 +43,15 @@ struct MUIMasterIFace;
 #define LIST_REDRAW_ALL(list) DoMethod(list, MUIM_List_Redraw, MUIV_List_Redraw_All)
 #endif
 
+/* OpenWorkbenchObject() starts a file's tool like a double-click; MorphOS'
+ * (Ambient) starts it without the file (MultiView stays empty), there the
+ * tool gets it from the shell */
+#ifdef __MORPHOS__
+#define WB_OPENS_FILES 0
+#else
+#define WB_OPENS_FILES 1
+#endif
+
 /* MUIA_List_Quiet: on MorphOS (MUI 4) a List switched quiet and back stays
  * empty on screen (rows there, nothing drawn), so it is left out there */
 #ifdef __MORPHOS__

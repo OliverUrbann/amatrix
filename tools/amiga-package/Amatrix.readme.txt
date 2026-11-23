@@ -2,7 +2,7 @@ Short:        Matrix chat client, E2E encrypted (MUI)
 Uploader:     oliver.urbann@gmail.com (Oliver Urbann)
 Author:       Oliver Urbann
 Type:         comm/misc
-Version:      0.3.1
+Version:      0.3.2
 Architecture: m68k-amigaos >= 3.0.0
 Requires:     MUI 5 (NList, BetterString), AmiSSL 5, TCP/IP stack, 68020+
 Distribution: Aminet
@@ -98,6 +98,9 @@ and distribute; provided as is, without warranty.  The full text is in the
 source repository (LICENSE).
 
 Changelog
+
+0.3.2 (23.11.2026)
+- Fixed (MorphOS): opened pictures and files stayed empty in MultiView.
 
 0.3.1 (22.11.2026)
 - Fixed (MorphOS): the room list went blank (entries there, no text)
@@ -233,6 +236,10 @@ und weitergebbar; ohne Gewaehrleistung.  Der volle Text liegt im
 Quellcode-Repository (LICENSE).
 
 Aenderungen
+
+0.3.2 (23.11.2026)
+- Behoben (MorphOS): Geoeffnete Bilder und Dateien blieben in MultiView
+  leer.
 
 0.3.1 (22.11.2026)
 - Behoben (MorphOS): Die Raumliste wurde leer (Eintraege da, kein Text),

@@ -14,7 +14,7 @@
  * Without arguments the last account is used (the login is kept in the
  * store, the password is never saved); the first time a login window opens.
  * ARexx port AMATRIX.1: OPENCHAT, SAY, ACCEPT, NEWCHAT, NEWROOM, INVITE, STATUS,
- * CHATLINES, UNREADABLE, OLDER, FIRSTLINE, UNREAD, ROOMLINE, ROOMLISTBOX, FOCUS, RECOVERY, UNLOCK, STOREPASS,
+ * CHATLINES, UNREADABLE, OLDER, FIRSTLINE, UNREAD, ROOMLINE, ROOMLISTBOX, FOCUS, WINDOWS, RECOVERY, UNLOCK, STOREPASS,
  * CHATSTATUS, CLOSECHAT, QUIT (see rexx_cmds below) - used by the emulator tests.
  */
 #include <stdio.h>
@@ -100,7 +100,7 @@ static void open_catalog(const char *lang)
 struct Library *MUIMasterBase;
 MUI_IFACE_DEFINE;
 unsigned long __stack = 64 * 1024;
-static const char version[] __attribute__((used)) = "$VER: Amatrix 0.3.1 (22.11.2026)";
+static const char version[] __attribute__((used)) = "$VER: Amatrix 0.3.2 (23.11.2026)";
 
 #define AV 24                     /* avatar size in the room list */
 #define N_PLACEHOLDER 8
@@ -4650,7 +4650,7 @@ static void open_file(const char *path)
     if (dob) FreeDiskObject(dob);
     amx_log("open file %s with %s", path, tool[0] ? tool : "MultiView");
     if (!tool[0]) snprintf(tool, sizeof tool, "SYS:Utilities/MultiView");
-    if (WorkbenchBase) {                         /* like a double-click: the tool gets the file */
+    if (WB_OPENS_FILES && WorkbenchBase) {      /* like a double-click: the tool gets the file */
         BPTR dir = 0;
         char drawer[300];
         const char *name = (const char *)FilePart((STRPTR)path);
@@ -8019,7 +8019,28 @@ HOOKPROTONH(rx_focus_func, LONG, Object *obj, ULONG *arg)
 }
 MakeStaticHook(rx_focus_hook, rx_focus_func);
 
+/* WINDOWS: the titles of the windows on Amatrix' screen ("|" between them), for the
+ * test's check that a viewer shows the opened file */
+HOOKPROTONH(rx_windows_func, LONG, Object *obj, ULONG *arg)
+{
+    struct Window *iw = (struct Window *)xget(win_main, MUIA_Window_Window), *x;
+    char b[1024];
+    size_t n = 0;
+    ULONG lock;
+    (void)obj; (void)arg;
+    if (!iw) return 5;
+    b[0] = 0;
+    lock = LockIBase(0);
+    for (x = iw->WScreen->FirstWindow; x && n < sizeof b - 2; x = x->NextWindow)
+        n += snprintf(b + n, sizeof b - n, "%s%s", n ? "|" : "", x->Title ? (const char *)x->Title : "");
+    UnlockIBase(lock);
+    rexx_result(b);
+    return 0;
+}
+MakeStaticHook(rx_windows_hook, rx_windows_func);
+
 static struct MUI_Command rexx_cmds[] = {
+    { "WINDOWS",   NULL,              0, &rx_windows_hook,  { 0 } },
     { "FOCUS",     "WHAT/A",          1, &rx_focus_hook,    { 0 } },
     { "ROOMLISTBOX", NULL,            0, &rx_listbox_hook,  { 0 } },
     { "OPENCHAT",  "ROOM/F",          1, &rx_openchat_hook, { 0 } },
