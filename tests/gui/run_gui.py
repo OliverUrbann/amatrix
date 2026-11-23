@@ -254,6 +254,37 @@ class RemoteAmiga(Amiga):
             None, self.vm.screenshot, os.path.join(SHOTS, name + ".png"))
 
 
+async def list_ink(amiga, name):
+    """Dark pixels in the room list's left part on a screenshot: its text drawn or not."""
+    from PIL import Image
+    rc, box = await amiga.rexx("ROOMLISTBOX")
+    await amiga.shot(name)
+    try:
+        x, y, w, h, sw, sh = map(int, box.split())
+        im = Image.open(os.path.join(SHOTS, name + ".png")).convert("L")
+    except (ValueError, OSError):
+        return -1
+    ox, oy = (im.width - sw) // 2, (im.height - sh) // 2      # the OS 3 shot has a border around the screen
+    part = im.crop((ox + x, oy + y, ox + x + w * 6 // 10, oy + y + min(h, 200)))
+    return sum(1 for v in part.tobytes() if v < 90)
+
+
+async def list_keys(amiga, name):
+    """Into the room list, a row down, out again with Tab (on MorphOS the list then
+    stayed blank after a full redraw): real keys where the emulator takes them
+    (QEMU), else the same over ARexx.  Returns list_ink() after it."""
+    await amiga.rexx("FOCUS FILTER")
+    vm = getattr(amiga, "vm", None)
+    if hasattr(vm, "monitor"):
+        for k in ("tab", "down", "tab"):
+            await asyncio.get_running_loop().run_in_executor(None, vm.monitor, f"sendkey {k}")
+            await asyncio.sleep(1)
+    else:
+        await amiga.rexx("FOCUS LIST", "FOCUS DOWN", "FOCUS FILTER")
+    await asyncio.sleep(3)
+    return await list_ink(amiga, name)
+
+
 def png(w, h, rgb):
     from PIL import Image, ImageDraw
     im = Image.new("RGB", (w, h), rgb)
@@ -393,6 +424,7 @@ async def scenario(ctx, amiga, srv, me):
     check(await amiga.until(lines_dm, 180), "chat window with Alice shows the messages")
     await amiga.shot("03-chat-alice")
 
+
     rc, _ = await amiga.rexx('SAY "Alice" Hallo Alice, hier schreibt der Amiga. Grüße! äöü')
     check(rc == "0", "typed a message (Return)")
     got = await p.wait(lambda: p.got(dm, me.user_id, "Hallo Alice, hier schreibt der Amiga. Grüße! äöü"), 180)
@@ -402,6 +434,30 @@ async def scenario(ctx, amiga, srv, me):
     rc2, v = await amiga.rexx("CLIP")
     check(rc == "0" and v == "Hallo Alice, hier schreibt der Amiga. Grüße! äöü",
           f"newest message copied to the clipboard, umlauts in Latin-1 ({v!r})")
+
+    # the room list stays drawn: after opening a chat from it, and after a new room
+    # picture (an invitation's) and keys in the list (MorphOS: once blank, rows there)
+    async def read_alice():
+        rc, r = await amiga.rexx("UNREAD Alice")
+        return r == "0"
+    await amiga.until(read_alice, 60)
+    await asyncio.sleep(5)
+    dark = await list_ink(amiga, "03a-list-after-open")
+    check(dark > 200, f"room list still drawn after opening a chat ({dark} dark pixels)")
+    pic_room = await p.create_room(encrypted=False, name="Mit Bild")      # the picture before the invitation:
+    await p.c.room_put_state(pic_room, "m.room.avatar",                  # only then in its stripped state
+                             {"url": await upload(p, png(96, 96, (40, 160, 90)), "m.png")})
+    await p.invite(pic_room, me.user_id)
+
+    async def pic_invite(n):
+        rc, r = await amiga.rexx("STATUS")
+        return r.endswith(f"invites={n}")
+    await amiga.until(lambda: pic_invite(1), 120)
+    await asyncio.sleep(10)                 # its picture is loaded and drawn
+    dark = await list_keys(amiga, "03b-list-keys")
+    check(dark > 200, f"room list still drawn after a new room picture, arrow key and Tab ({dark} dark pixels)")
+    await p.c.room_kick(pic_room, me.user_id)
+    await amiga.until(lambda: pic_invite(0), 120)
 
     # link preview (the server fetches the page; in encrypted rooms only when switched on)
     import importlib.util
@@ -1686,6 +1742,8 @@ async def screenshot_scenario(ctx, amiga, srv, me):
     await amiga.rexx("OPENCHAT Amiga Lounge")
     await asyncio.sleep(3)
     await amiga.shot("readme")
+    if not SHOTS.endswith(os.path.join("amiga", "gui-shots")):
+        return                                        # the README shows the OS 3 client
     dst = os.path.join(TOP, "screenshots")
     os.makedirs(dst, exist_ok=True)
     from PIL import Image

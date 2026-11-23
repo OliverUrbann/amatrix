@@ -299,7 +299,8 @@ static char *room_name(AmxClient *c, const char *room_id, const cJSON *r)
 }
 
 /* the room's picture; for rooms without one the other person's (direct chat,
- * or a room with a single other hero) */
+ * also a direct invitation, or a room with a single other hero); an invitation
+ * to a group room without a picture shows none, not the inviter's */
 static const char *room_avatar(AmxClient *c, const cJSON *r, const char *dm_user)
 {
     const char *a = amx__jstr(r, "avatar"), *other = dm_user;
@@ -311,7 +312,6 @@ static const char *room_avatar(AmxClient *c, const cJSON *r, const char *dm_user
             if (cJSON_IsString(h) && !(c->user_id && !strcmp(h->valuestring, c->user_id))) { other = h->valuestring; n++; }
         if (n != 1) other = NULL;
     }
-    if (!other) other = amx__jstr(r, "inviter");
     return other ? amx__jstr(cJSON_GetObjectItemCaseSensitive(r, "mav"), other) : NULL;
 }
 

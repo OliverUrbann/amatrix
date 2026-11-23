@@ -53,3 +53,9 @@ LONG MUI_Request(Object *app, Object *win, ULONG flags, CONST_STRPTR title, CONS
     va_end(ap);
     return MUI_RequestA(app, win, flags, title, gadgets, format, args);
 }
+
+void list_redraw_each(Object *list)
+{
+    LONG i, n = (LONG)xget(list, MUIA_List_Entries);
+    for (i = 0; i < n; i++) DoMethod(list, MUIM_List_Redraw, i);
+}

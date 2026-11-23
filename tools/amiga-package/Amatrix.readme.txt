@@ -2,7 +2,7 @@ Short:        Matrix chat client, E2E encrypted (MUI)
 Uploader:     oliver.urbann@gmail.com (Oliver Urbann)
 Author:       Oliver Urbann
 Type:         comm/misc
-Version:      0.3
+Version:      0.3.1
 Architecture: m68k-amigaos >= 3.0.0
 Requires:     MUI 5 (NList, BetterString), AmiSSL 5, TCP/IP stack, 68020+
 Distribution: Aminet
@@ -98,6 +98,13 @@ and distribute; provided as is, without warranty.  The full text is in the
 source repository (LICENSE).
 
 Changelog
+
+0.3.1 (22.11.2026)
+- Fixed (MorphOS): the room list went blank (entries there, no text)
+  once a room picture had arrived and the marked row moved, for example
+  after opening a chat with a double-click or with the cursor keys.
+- Fixed: an invitation to a room without a picture of its own showed the
+  picture of the person who invited (now only for direct chats).
 
 0.3 (21.11.2026)
 - New: versions for MorphOS and AmigaOS 4 (PowerPC).
@@ -226,6 +233,14 @@ und weitergebbar; ohne Gewaehrleistung.  Der volle Text liegt im
 Quellcode-Repository (LICENSE).
 
 Aenderungen
+
+0.3.1 (22.11.2026)
+- Behoben (MorphOS): Die Raumliste wurde leer (Eintraege da, kein Text),
+  sobald ein Raumbild angekommen war und sich die markierte Zeile
+  bewegte, etwa nach dem Oeffnen eines Chats per Doppelklick oder mit den
+  Pfeiltasten.
+- Behoben: Eine Einladung in einen Raum ohne eigenes Bild zeigte das
+  Bild der einladenden Person (jetzt nur noch bei Direktchats).
 
 0.3 (21.11.2026)
 - Neu: Versionen fuer MorphOS und AmigaOS 4 (PowerPC).

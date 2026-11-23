@@ -14,7 +14,7 @@
  * Without arguments the last account is used (the login is kept in the
  * store, the password is never saved); the first time a login window opens.
  * ARexx port AMATRIX.1: OPENCHAT, SAY, ACCEPT, NEWCHAT, NEWROOM, INVITE, STATUS,
- * CHATLINES, UNREADABLE, OLDER, FIRSTLINE, UNREAD, ROOMLINE, RECOVERY, UNLOCK, STOREPASS,
+ * CHATLINES, UNREADABLE, OLDER, FIRSTLINE, UNREAD, ROOMLINE, ROOMLISTBOX, FOCUS, RECOVERY, UNLOCK, STOREPASS,
  * CHATSTATUS, CLOSECHAT, QUIT (see rexx_cmds below) - used by the emulator tests.
  */
 #include <stdio.h>
@@ -100,7 +100,7 @@ static void open_catalog(const char *lang)
 struct Library *MUIMasterBase;
 MUI_IFACE_DEFINE;
 unsigned long __stack = 64 * 1024;
-static const char version[] __attribute__((used)) = "$VER: Amatrix 0.3 (21.11.2026)";
+static const char version[] __attribute__((used)) = "$VER: Amatrix 0.3.1 (22.11.2026)";
 
 #define AV 24                     /* avatar size in the room list */
 #define N_PLACEHOLDER 8
@@ -245,11 +245,12 @@ typedef struct ChatWin {
     char err[320];                /* last error, shown until the next action */
 } ChatWin;
 
-/* a picture for the room list: raw ARGB that MUI 5 draws itself (ESC A) */
+/* a picture for the room list: raw ARGB that MUI 5 draws itself (ESC A);
+ * MUI wants the data 16-byte aligned (mui.h) */
 typedef struct {
     struct MUI_AlphaData ad;
     ULONG px[AV * AV];
-} Alpha;
+} ALPHA_ALIGN Alpha;
 
 typedef struct {
     char *url;
@@ -1448,15 +1449,31 @@ static void request_avatars(void)
     }
 }
 
+/* an Alpha on the heap, 16-byte aligned (malloc only guarantees 8) */
+static Alpha *alpha_new(void)
+{
+    char *raw = calloc(1, sizeof(Alpha) + 15 + sizeof(void *));
+    Alpha *a;
+    if (!raw) return NULL;
+    a = (Alpha *)(((unsigned long)raw + sizeof(void *) + 15) & ~15UL);
+    ((void **)a)[-1] = raw;
+    return a;
+}
+
+static void alpha_free(Alpha *a)
+{
+    if (a) free(((void **)a)[-1]);
+}
+
 static void got_avatar(const AmxMsg *m)
 {
     int i;
     for (i = 0; i < n_imgs; i++) {
         if (strcmp(imgs[i].url, m->result) || imgs[i].img || m->status || !m->pixels) continue;
-        if (!(imgs[i].img = calloc(1, sizeof *imgs[i].img))) return;
+        if (!(imgs[i].img = alpha_new())) return;
         imgs[i].img->ad.width = imgs[i].img->ad.height = AV;
         memcpy(imgs[i].img->px, m->pixels, sizeof imgs[i].img->px);
-        DoMethod(lst_rooms, MUIM_List_Redraw, MUIV_List_Redraw_All);
+        LIST_REDRAW_ALL(lst_rooms);
     }
 }
 
@@ -1959,7 +1976,7 @@ static void chat_send(ChatWin *w)
     if (!w->thread_root && draft_of(w->room_id)) {
         set_draft(w->room_id, NULL);
         save_prefs();
-        DoMethod(lst_rooms, MUIM_List_Redraw, MUIV_List_Redraw_All);
+        LIST_REDRAW_ALL(lst_rooms);
     }
     u = amx_from_local(text[0] == '/' && text[1] == '/' ? text + 1 : text);
     if (u && w->quote) {                          /* "> quote" above it: markdown makes it a quote */
@@ -4066,7 +4083,7 @@ static void close_chat(ChatWin *w)
         if ((t && *t) || draft_of(w->room_id)) {
             set_draft(w->room_id, t);
             save_prefs();
-            DoMethod(lst_rooms, MUIM_List_Redraw, MUIV_List_Redraw_All);
+            LIST_REDRAW_ALL(lst_rooms);
         }
     }
     free_polls(w);
@@ -6636,6 +6653,14 @@ HOOKPROTONH(rx_openchat_func, LONG, Object *obj, ULONG *arg)
     if (!r) return 5;
     if (r->invited) return 10;
     if (xget(app, MUIA_Application_Iconified)) set(app, MUIA_Application_Iconified, FALSE);
+    {   /* the room marked in the list, as after a double-click on it */
+        LONG i, n = (LONG)xget(lst_rooms, MUIA_List_Entries);
+        for (i = 0; i < n; i++) {
+            Room *e = NULL;
+            DoMethod(lst_rooms, MUIM_List_GetEntry, i, &e);
+            if (e == r) { set(lst_rooms, MUIA_List_Active, i); break; }
+        }
+    }
     open_chat(r->id);
     {
         ChatWin *w = chat_by_room(r->id);
@@ -7336,7 +7361,7 @@ HOOKPROTONH(rx_setoption_func, LONG, Object *obj, ULONG *arg)
     else if (!strcmp(n, "linkprev_enc")) opt_linkprev_enc = v;
     else if (!strcmp(n, "typing")) opt_typing = v;
     else if (!strcmp(n, "previews")) opt_previews = v;
-    else if (!strcmp(n, "avatars")) { opt_avatars = v; DoMethod(lst_rooms, MUIM_List_Redraw, MUIV_List_Redraw_All); }
+    else if (!strcmp(n, "avatars")) { opt_avatars = v; LIST_REDRAW_ALL(lst_rooms); }
     else if (!strcmp(n, "joins") || !strcmp(n, "24h") || !strcmp(n, "compact")) {
         ChatWin *cw;
         if (n[0] == 'j') opt_joins = v; else if (n[0] == '2') opt_24h = v; else opt_compact = v;
@@ -7961,12 +7986,42 @@ HOOKPROTONH(rx_mute_func, LONG, Object *obj, ULONG *arg)
     if (!r) return 5;
     set_muted(r->id, arg[1] == 0);                /* MUTE room [OFF] */
     save_prefs();
-    DoMethod(lst_rooms, MUIM_List_Redraw, MUIV_List_Redraw_All);
+    LIST_REDRAW_ALL(lst_rooms);
     return 0;
 }
 MakeStaticHook(rx_mute_hook, rx_mute_func);
 
+/* ROOMLISTBOX: where the room list is on the screen ("x y w h screenwidth screenheight"),
+ * for the test's screenshot checks; the main window comes to the front for them */
+HOOKPROTONH(rx_listbox_func, LONG, Object *obj, ULONG *arg)
+{
+    struct Window *iw = (struct Window *)xget(win_main, MUIA_Window_Window);
+    char b[64];
+    (void)obj; (void)arg;
+    if (!iw) return 5;
+    DoMethod(win_main, MUIM_Window_ToFront);
+    snprintf(b, sizeof b, "%ld %ld %ld %ld %ld %ld", (long)(iw->LeftEdge + _mleft(lst_rooms)), (long)(iw->TopEdge + _mtop(lst_rooms)),
+             (long)_mwidth(lst_rooms), (long)_mheight(lst_rooms), (long)iw->WScreen->Width, (long)iw->WScreen->Height);
+    rexx_result(b);
+    return 0;
+}
+MakeStaticHook(rx_listbox_hook, rx_listbox_func);
+
+/* FOCUS LIST|FILTER|DOWN: the keyboard focus in the main window (as with a click or Tab), DOWN: a row down */
+HOOKPROTONH(rx_focus_func, LONG, Object *obj, ULONG *arg)
+{
+    const char *t = (const char *)arg[0];
+    (void)obj;
+    set(win_main, MUIA_Window_Activate, TRUE);
+    if (t && !strcmp(t, "DOWN")) set(lst_rooms, MUIA_List_Active, MUIV_List_Active_Down);
+    else set(win_main, MUIA_Window_ActiveObject, t && !strcmp(t, "FILTER") ? str_filter : lv_rooms);
+    return 0;
+}
+MakeStaticHook(rx_focus_hook, rx_focus_func);
+
 static struct MUI_Command rexx_cmds[] = {
+    { "FOCUS",     "WHAT/A",          1, &rx_focus_hook,    { 0 } },
+    { "ROOMLISTBOX", NULL,            0, &rx_listbox_hook,  { 0 } },
     { "OPENCHAT",  "ROOM/F",          1, &rx_openchat_hook, { 0 } },
     { "SAY",       "ROOM/A,TEXT/A/F", 2, &rx_say_hook,      { 0 } },
     { "ACCEPT",    "ROOM/F",          1, &rx_accept_hook,   { 0 } },
@@ -9162,14 +9217,14 @@ static void handle_id(ULONG id)
                 ChatWin *cw;
                 opt_joins = j; opt_24h = h; opt_compact = k;
                 for (cw = chats; cw; cw = cw->next) rerender_window(cw);
-                DoMethod(lst_rooms, MUIM_List_Redraw, MUIV_List_Redraw_All);
+                LIST_REDRAW_ALL(lst_rooms);
             }
         }
         opt_readers = xget(chk_readers, MUIA_Selected) != 0;
         if (opt_avatars != (xget(chk_avatars, MUIA_Selected) != 0)) {
             opt_avatars = !opt_avatars;
             if (opt_avatars) request_avatars();
-            DoMethod(lst_rooms, MUIM_List_Redraw, MUIV_List_Redraw_All);
+            LIST_REDRAW_ALL(lst_rooms);
         }
         opt_typing = xget(chk_typing, MUIA_Selected) != 0;
         opt_linkprev = xget(chk_linkprev, MUIA_Selected) != 0;
@@ -9324,7 +9379,7 @@ int main(int argc, char **argv)
     A = NULL;
     set(win_main, MUIA_Window_Open, FALSE);
     MUI_DisposeObject(app);
-    for (i = 0; i < n_imgs; i++) { free(imgs[i].img); free(imgs[i].url); }
+    for (i = 0; i < n_imgs; i++) { alpha_free(imgs[i].img); free(imgs[i].url); }
     free(imgs);
     free_rooms(rooms, n_rooms);
     amx_free_public_rooms(pub, n_pub);

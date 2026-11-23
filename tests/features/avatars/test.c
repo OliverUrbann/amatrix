@@ -1,12 +1,13 @@
 /* Feature: avatars (AmxRoomInfo.avatar_url, amx_avatar).
  * The peer sets a profile picture (blue JPEG) and invites us to "Bilderraum"
  * with a room picture (PNG 120x60: red centre square, green sides) and to a
- * direct chat without a picture.  The room shows its picture, the direct
- * chat the peer's; amx_avatar() delivers them cropped and scaled; the second
+ * direct chat without a picture, and to "Ohne Bild" (no picture).  The room
+ * shows its picture, the direct chat the peer's, "Ohne Bild" none (not the
+ * inviter's); amx_avatar() delivers them cropped and scaled; the second
  * time from the store. */
 #include "mxtest.h"
 
-static int two_invites(void *u) { (void)u; return mxt_count(AMX_EV_INVITE, NULL, NULL) >= 2; }
+static int three_invites(void *u) { (void)u; return mxt_count(AMX_EV_INVITE, NULL, NULL) >= 3; }
 
 static int near(unsigned long px, int r, int g, int b)
 {
@@ -17,7 +18,15 @@ static int near(unsigned long px, int r, int g, int b)
 static AmxRoomInfo *find(AmxRoomInfo *l, int n, int direct)
 {
     int i;
-    for (i = 0; i < n; i++) if (l[i].is_direct == direct) return &l[i];
+    for (i = 0; i < n; i++)
+        if (l[i].is_direct == direct && !(l[i].name && !strcmp(l[i].name, "Ohne Bild"))) return &l[i];
+    return NULL;
+}
+
+static AmxRoomInfo *by_name(AmxRoomInfo *l, int n, const char *name)
+{
+    int i;
+    for (i = 0; i < n; i++) if (l[i].name && !strcmp(l[i].name, name)) return &l[i];
     return NULL;
 }
 
@@ -25,17 +34,20 @@ int main(int argc, char **argv)
 {
     MxtArgs a;
     AmxClient *c;
-    AmxRoomInfo *l, *room, *dm;
+    AmxRoomInfo *l, *room, *dm, *bare;
     unsigned long *px = NULL, *px2 = NULL;
     char *room_av = NULL, *dm_av = NULL;
     int n, i, ok, corners;
 
     mxt_args(argc, argv, &a);
     c = mxt_client(&a);
-    MXT_OK(mxt_sync_until(c, two_invites, NULL, 180), "two invitations");
+    MXT_OK(mxt_sync_until(c, three_invites, NULL, 180), "three invitations");
     n = amx_rooms(c, &l);
     room = find(l, n, 0);
     dm = find(l, n, 1);
+    bare = by_name(l, n, "Ohne Bild");
+    MXT_OK(bare && !bare->avatar_url, "invitation to a room without a picture: none, not the inviter's (%s)",
+           bare ? (bare->avatar_url ? bare->avatar_url : "-") : "room missing");
     MXT_OK(room && room->avatar_url && !strncmp(room->avatar_url, "mxc://", 6),
            "invitation shows the room picture (%s)", room && room->avatar_url ? room->avatar_url : "-");
     MXT_OK(dm && dm->avatar_url && !strncmp(dm->avatar_url, "mxc://", 6),

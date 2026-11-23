@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.1 (22.11.2026)
+
+- Fixed (MorphOS): the room list went blank (entries there, no text) once a
+  room picture had arrived and the marked row moved, for example after
+  opening a chat with a double-click or with the cursor keys. MorphOS' List
+  stays blank after `MUIM_List_Redraw` with `MUIV_List_Redraw_All`; there the
+  entries are now redrawn one by one.
+- Fixed: an invitation to a room without a picture of its own showed the
+  picture of the person who invited (now only for direct chats).
+
 ## 0.3 (21.11.2026)
 
 - New: versions for MorphOS and AmigaOS 4 (PowerPC), `make TARGET=mos` /

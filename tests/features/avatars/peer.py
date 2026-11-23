@@ -40,8 +40,10 @@ async def peer(ctx):
     await p.c.set_avatar(me_mxc)
     ctx.diag(f"room picture {room_mxc}, profile picture {me_mxc}")
 
-    room = await p.create_room(invite=[ctx.target], encrypted=False, name="Bilderraum")
-    await p.c.room_put_state(room, "m.room.avatar", {"url": room_mxc})
+    room = await p.create_room(encrypted=False, name="Bilderraum")     # the picture before the invitation:
+    await p.c.room_put_state(room, "m.room.avatar", {"url": room_mxc})  # only then in its stripped state
+    await p.invite(room, ctx.target)
+    await p.create_room(invite=[ctx.target], encrypted=False, name="Ohne Bild")
     r = await p.c.room_create(is_direct=True, invite=[ctx.target])
     ctx.check(isinstance(r, RoomCreateResponse), "direct chat created")
     ok = await p.wait(lambda: p.joined(room, ctx.target) and p.joined(r.room_id, ctx.target),

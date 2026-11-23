@@ -20,6 +20,9 @@ LONG MUI_Request(Object *app, Object *win, ULONG flags, CONST_STRPTR title, CONS
 #define MAKE_ID(a,b,c,d) ((ULONG)(a)<<24 | (ULONG)(b)<<16 | (ULONG)(c)<<8 | (ULONG)(d))
 #endif
 
+/* every entry of a List redrawn on its own (see LIST_REDRAW_ALL, os_compat.h) */
+void list_redraw_each(Object *list);
+
 static inline ULONG xget(Object *obj, ULONG attr)
 {
     ULONG v = 0;

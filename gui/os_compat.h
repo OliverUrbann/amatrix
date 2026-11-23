@@ -26,6 +26,23 @@ struct MUIMasterIFace;
 #define MUI_IFACE_GET()  ((void)0)
 #endif
 
+/* MUI's raw ARGB pictures (ESC A) want 16-byte aligned data; m68k a.out
+ * objects can align to at most 8 (heap pictures: alpha_new() aligns them) */
+#ifdef __mc68000__
+#define ALPHA_ALIGN __attribute__((aligned(8)))
+#else
+#define ALPHA_ALIGN __attribute__((aligned(16)))
+#endif
+
+/* MUIM_List_Redraw with MUIV_List_Redraw_All: on MorphOS (MUI 4) the list
+ * then stays blank (rows there, nothing drawn) as soon as its active row
+ * moves; redrawn entry by entry it does not (list_redraw_each, mui_util.c) */
+#ifdef __MORPHOS__
+#define LIST_REDRAW_ALL(list) list_redraw_each(list)
+#else
+#define LIST_REDRAW_ALL(list) DoMethod(list, MUIM_List_Redraw, MUIV_List_Redraw_All)
+#endif
+
 /* MUIA_List_Quiet: on MorphOS (MUI 4) a List switched quiet and back stays
  * empty on screen (rows there, nothing drawn), so it is left out there */
 #ifdef __MORPHOS__
