@@ -1441,3 +1441,7 @@ Les nouveaux mots de passe ne correspondent pas.
 MSG_REMOVE_FROM_ROOM_Q
 Retirer %s du salon ?
 ; Remove %s from the room?
+MSG_CHAT_WINDOW_FAILED
+La fenêtre de discussion n'a pas pu être ouverte (NList.mcc, BetterString.mcc installés ?)
+; The chat window could not be opened (NList.mcc, BetterString.mcc installed?)
+;

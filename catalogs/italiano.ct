@@ -1441,3 +1441,7 @@ Le nuove password non coincidono.
 MSG_REMOVE_FROM_ROOM_Q
 Rimuovere %s dalla stanza?
 ; Remove %s from the room?
+MSG_CHAT_WINDOW_FAILED
+Impossibile aprire la finestra della chat (NList.mcc, BetterString.mcc installati?)
+; The chat window could not be opened (NList.mcc, BetterString.mcc installed?)
+;

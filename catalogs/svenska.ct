@@ -1441,3 +1441,7 @@ De nya lösenorden stämmer inte överens.
 MSG_REMOVE_FROM_ROOM_Q
 Ta bort %s från rummet?
 ; Remove %s from the room?
+MSG_CHAT_WINDOW_FAILED
+Chattfönstret kunde inte öppnas (NList.mcc, BetterString.mcc installerade?)
+; The chat window could not be opened (NList.mcc, BetterString.mcc installed?)
+;

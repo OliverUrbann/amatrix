@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.3 (30.11.2026)
+
+- Errors at startup (MUI missing, MUI interface could not be created) now
+  also show in a requester: started from Workbench there is no console for
+  the text. A chat window that cannot be opened (for example BetterString.mcc
+  missing) gives a requester instead of nothing (issue #1).
+- A "read by" line no longer counts as the message above it: reply, quote,
+  react and the like stay off while it is marked.
+- The room list is no longer refilled when only the rooms' contents change
+  (new message, room setting): only the changed rows are redrawn. On MorphOS
+  it flickered several times after each change of a room setting.
+- Fixed (MorphOS): "read by" lines were coloured by chance (yellow on a white
+  skin); MorphOS' NList takes the RGB code for a pen number, so there they
+  keep the skin's text colour.
+- Fixed (MorphOS): links opened nothing; openurl.library is now called
+  directly, as on OS 3, instead of the OpenURL command.
+
 ## 0.3.2 (23.11.2026)
 
 - Fixed (MorphOS): opened pictures and files stayed empty in MultiView.

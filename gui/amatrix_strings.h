@@ -482,7 +482,8 @@ enum {
     MSG_WAS_BANNED = 476,
     MSG_PASSWORDS_DIFFER = 477,
     MSG_REMOVE_FROM_ROOM_Q = 478,
-    MSG_COUNT = 479
+    MSG_CHAT_WINDOW_FAILED = 479,
+    MSG_COUNT = 480
 };
 
 static const char *const amx_builtin[MSG_COUNT] = {
@@ -965,6 +966,7 @@ static const char *const amx_builtin[MSG_COUNT] = {
     [MSG_WAS_BANNED] = "was banned",
     [MSG_PASSWORDS_DIFFER] = "The new passwords do not match.",
     [MSG_REMOVE_FROM_ROOM_Q] = "Remove %s from the room?",
+    [MSG_CHAT_WINDOW_FAILED] = "The chat window could not be opened (NList.mcc, BetterString.mcc installed?)",
 };
 
 #endif

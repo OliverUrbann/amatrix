@@ -48,9 +48,6 @@
 #include <libraries/asl.h>
 #include <dos/dostags.h>
 #include <utility/tagitem.h>
-#ifdef __amigaos3__
-#include "openurl_inline.h"
-#endif
 #include "richtext.h"
 #include "cJSON.h"
 #include "markdown.h"
@@ -100,7 +97,7 @@ static void open_catalog(const char *lang)
 struct Library *MUIMasterBase;
 MUI_IFACE_DEFINE;
 unsigned long __stack = 64 * 1024;
-static const char version[] __attribute__((used)) = "$VER: Amatrix 0.3.2 (23.11.2026)";
+static const char version[] __attribute__((used)) = "$VER: Amatrix 0.3.3 (30.11.2026)";
 
 #define AV 24                     /* avatar size in the room list */
 #define N_PLACEHOLDER 8
@@ -1671,6 +1668,30 @@ static void update_spaces(void)
     free(keep);
 }
 
+/* same rooms in the same order, and nothing that decides which are shown */
+static int str_same(const char *a, const char *b) { return a == b || (a && b && !strcmp(a, b)); }
+
+static int same_rows(const Room *a, const Room *b, int n)
+{
+    int i;
+    for (i = 0; i < n; i++)
+        if (!str_same(a[i].id, b[i].id) || !str_same(a[i].name, b[i].name) || a[i].is_space != b[i].is_space
+            || !str_same(a[i].parents, b[i].parents)) return 0;
+    return 1;
+}
+
+/* anything the room list shows of the room (see room_disp_func) */
+static int row_changed(const Room *a, const Room *b)
+{
+    return a->invited != b->invited || a->unread != b->unread || a->highlights != b->highlights
+        || a->direct != b->direct || a->encrypted != b->encrypted || a->members != b->members
+        || a->last_own != b->last_own || a->last_ts != b->last_ts || a->favourite != b->favourite
+        || a->low != b->low || a->notify != b->notify || !str_same(a->avatar_url, b->avatar_url)
+        || !str_same(a->inviter, b->inviter) || !str_same(a->topic, b->topic)
+        || !str_same(a->last_sender, b->last_sender) || !str_same(a->last_body, b->last_body)
+        || !str_same(a->dm_user, b->dm_user) || !str_same(a->replacement, b->replacement);
+}
+
 static void previews_joined(void);
 static void update_rooms(const AmxMsg *m)
 {
@@ -1715,7 +1736,22 @@ static void update_rooms(const AmxMsg *m)
             if (old) nl[i].read_ts = old->read_ts;
         }
     }
-    {   /* the old table goes only after the list is refilled: until then the
+    if (m->n == n_rooms && same_rows(rooms, nl, m->n)) {
+        /* the same rows: the new data into the old table, which the list
+         * points into, and only changed rows redrawn - a refill makes the
+         * list flicker (several updates follow a change of a room setting) */
+        LONG k, n = (LONG)xget(lst_rooms, MUIA_List_Entries);
+        for (i = 0; i < m->n; i++) { Room t = rooms[i]; rooms[i] = nl[i]; nl[i] = t; }
+        update_spaces();
+        previews_joined();
+        for (k = 0; k < n; k++) {
+            Room *r = NULL;
+            DoMethod(lst_rooms, MUIM_List_GetEntry, k, &r);
+            if (r && r >= rooms && r < rooms + n_rooms && row_changed(r, &nl[r - rooms]))
+                DoMethod(lst_rooms, MUIM_List_Redraw, k);
+        }
+        free_rooms(nl, m->n);
+    } else {   /* the old table goes only after the list is refilled: until then the
          * list still points into it (update_spaces() redraws the window) */
         Room *old = rooms;
         int n_old = n_rooms;
@@ -3415,6 +3451,20 @@ static void insert_preview(ChatWin *w, ChatMsg *m, const Preview *pv)
 
 static ChatMsg *find_msg(ChatWin *w, const char *eid);
 
+/* removes ESC P[...] (see NLIST_RGB_PENS, os_compat.h) */
+static void strip_rgb_pens(char *t)
+{
+    char *d = t;
+    while (*t) {
+        if (t[0] == '\33' && t[1] == 'P' && t[2] == '[') {
+            char *e = strchr(t, ']');
+            if (e) { t = e + 1; continue; }
+        }
+        *d++ = *t++;
+    }
+    *d = 0;
+}
+
 /* "gelesen von Alice, Bob" under the newest message each of them has read */
 /* where reader i is shown: at the message they have read up to - if that is
  * their own (they wrote last), at the newest one from someone else before it */
@@ -3467,6 +3517,7 @@ static void readers_line(ChatWin *w, const char *eid)
     if (have) remove_entry(w, have);
     if (!cnt || !last) return;
     snprintf(text, sizeof text, tr(MSG_808080_READ_BY), names);
+    if (!NLIST_RGB_PENS) strip_rgb_pens(text);
     if (!(l = new_line(eid, text, strlen(text), 0))) return;
     l->readers = 1;
     remember_line(w, l);
@@ -3991,7 +4042,12 @@ static void open_chat_ex(const char *room_id, const char *thread_root)
             if (w->emo[k]) DoMethod(w->list, MUIM_NList_UseImage, w->emo[k], k, 0);
         }
     }
-    if (!w->win) { free(w->room_id); free(w->title); free(w); return; }
+    if (!w->win) {
+        MUI_Request(app, win_main, 0, (STRPTR)"Amatrix", (STRPTR)tr(MSG_OK), (STRPTR)"%s",
+                    (ULONG)tr(MSG_CHAT_WINDOW_FAILED), 0);
+        free(w->room_id); free(w->title); free(w);
+        return;
+    }
     DoMethod(app, OM_ADDMEMBER, w->win);
     DoMethod(w->win, MUIM_Notify, MUIA_Window_CloseRequest, TRUE, MUIV_Notify_Application, 3,
              MUIM_CallHook, &chat_close_hook, w);
@@ -4568,29 +4624,24 @@ static char *linkify(ChatWin *w, char *text)
 /* the browser (openurl.library); quiet: no requester (ARexx) */
 static int open_link(ChatWin *w, int li, int quiet)
 {
-#ifdef __amigaos3__
-    struct Library *OpenURLBase;
-#endif
     ULONG ok = 0;
     if (li < 0 || li >= w->n_links) return 0;
     amx_log("open link %s", w->links[li]);
-#ifdef __amigaos3__
-    if ((OpenURLBase = OpenLibrary("openurl.library", 0)) != NULL) {
-        struct TagItem tags[] = { { 0x81480000UL + 4, TRUE },      /* URL_Launch */
-                                  { 0x81480000UL + 1, TRUE },      /* URL_Show */
-                                  { 0x81480000UL + 2, TRUE },      /* URL_BringToFront */
-                                  { TAG_DONE, 0 } };
-        ok = URL_OpenA((STRPTR)w->links[li], tags);
-        CloseLibrary(OpenURLBase);
-    }
-#else
-    /* no 68k library calls on PowerPC: the OpenURL command of the same package */
-    {
+    if (OPENURL_LIBRARY) {
+        struct Library *OpenURLBase = OpenLibrary("openurl.library", 0);
+        if (OpenURLBase) {
+            struct TagItem tags[] = { { 0x81480000UL + 4, TRUE },      /* URL_Launch */
+                                      { 0x81480000UL + 1, TRUE },      /* URL_Show */
+                                      { 0x81480000UL + 2, TRUE },      /* URL_BringToFront */
+                                      { TAG_DONE, 0 } };
+            ok = URL_OpenA((STRPTR)w->links[li], tags);
+            CloseLibrary(OpenURLBase);
+        }
+    } else {
         char cmd[1100];
         snprintf(cmd, sizeof cmd, "OpenURL \"%s\"", w->links[li]);
         ok = SystemTags((STRPTR)cmd, SYS_Input, 0, SYS_Output, 0, TAG_DONE) == 0;
     }
-#endif
     if (!ok && !quiet)
         MUI_Request(app, w->win, 0, (STRPTR)"Amatrix", (STRPTR)tr(MSG_OK),
                     (STRPTR)tr(MSG_THE_LINK_COULD_NOT_BE),
@@ -5159,7 +5210,8 @@ static ChatMsg *marked_msg(ChatWin *w)
 {
     Line *l = NULL;
     DoMethod(w->list, MUIM_NList_GetEntry, MUIV_NList_GetEntry_Active, &l);
-    return l && l->eid ? find_msg(w, l->eid) : NULL;
+    if (!l || !l->eid || l->readers || l->sep || l->newmark) return NULL;   /* not the message itself */
+    return find_msg(w, l->eid);
 }
 
 /* ---- the clipboard (unit 0, IFF FTXT), for "copy text" */
@@ -8218,6 +8270,38 @@ static LONG text_px(const char *t)
     return w;
 }
 
+/* an error before the main window is open: in the shell as text, and as a
+ * requester, because started from Workbench there is no console.  Plain
+ * Intuition, as MUI itself may be what is missing. */
+static void startup_error(const char *msg)
+{
+    char buf[300], ok[40];
+    const char *o = tr(MSG_OK);
+    size_t n, k = 0;
+    struct EasyStruct es;
+    for (; *o && k < sizeof ok - 1; o++)           /* "*_OK" -> "OK": no MUI marks here */
+        if (*o != '*' && *o != '_') ok[k++] = *o;
+    ok[k] = 0;
+    printf("%s", msg);
+    snprintf(buf, sizeof buf, "%s", msg);
+    n = strlen(buf);
+    while (n && buf[n - 1] == '\n') buf[--n] = 0;
+    {                                              /* wrap: the requester is one line wide */
+        char *line = buf, *sp = NULL, *c;
+        for (c = buf; *c; c++) {
+            if (*c == '\n') { line = c + 1; sp = NULL; continue; }
+            if (*c == ' ') sp = c;
+            if (c - line >= 50 && sp) { *sp = '\n'; line = sp + 1; sp = NULL; }
+        }
+    }
+    es.es_StructSize = sizeof es;
+    es.es_Flags = 0;
+    es.es_Title = (STRPTR)"Amatrix";
+    es.es_TextFormat = (STRPTR)"%s";
+    es.es_GadgetFormat = (STRPTR)ok;
+    EasyRequest(NULL, &es, NULL, (ULONG)buf);
+}
+
 static Object *build_app(void)
 {
     Object *b_chat, *b_room, *b_login, *b_go_chat, *b_go_room, *b_search, *b_join, *b_invite;
@@ -9329,7 +9413,7 @@ int main(int argc, char **argv)
     make_emoji();
     open_catalog(NULL);
     if (!(MUIMasterBase = OpenLibrary((STRPTR)"muimaster.library", 20))) {
-        printf(tr(MSG_AMATRIX_NEEDS_MUI_5_MUIMASTER));
+        startup_error(tr(MSG_AMATRIX_NEEDS_MUI_5_MUIMASTER));
         close_catalog();
         return 20;
     }
@@ -9367,7 +9451,7 @@ int main(int argc, char **argv)
      * try again for a moment before giving up */
     for (i = 0; i < 3 && !(app = build_app()); i++) Delay(100);
     if (!app) {
-        printf(tr(MSG_AMATRIX_THE_MUI_INTERFACE_COULD));
+        startup_error(tr(MSG_AMATRIX_THE_MUI_INTERFACE_COULD));
         CloseLibrary(MUIMasterBase);
         close_catalog();
         return 20;

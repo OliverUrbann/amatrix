@@ -2,7 +2,7 @@ Short:        Matrix chat client, E2E encrypted (MUI)
 Uploader:     oliver.urbann@gmail.com (Oliver Urbann)
 Author:       Oliver Urbann
 Type:         comm/misc
-Version:      0.3.2
+Version:      0.3.3
 Architecture: m68k-amigaos >= 3.0.0
 Requires:     MUI 5 (NList, BetterString), AmiSSL 5, TCP/IP stack, 68020+
 Distribution: Aminet
@@ -98,6 +98,20 @@ and distribute; provided as is, without warranty.  The full text is in the
 source repository (LICENSE).
 
 Changelog
+
+0.3.3 (30.11.2026)
+- Errors at startup now also show in a requester (started from the
+  Workbench there is no console); a chat window that cannot be opened,
+  for example without BetterString.mcc, gives a requester instead of
+  nothing.
+- A "read by" line no longer counts as the message above it: reply,
+  quote, react and the like stay off while it is marked.
+- The room list redraws only changed rows instead of refilling itself;
+  on MorphOS it flickered after each change of a room setting.
+- Fixed (MorphOS): "read by" lines had a random colour (yellow on a
+  white skin); they now keep the skin's text colour.
+- Fixed (MorphOS): clicking a link opened nothing; openurl.library is
+  now called directly.
 
 0.3.2 (23.11.2026)
 - Fixed (MorphOS): opened pictures and files stayed empty in MultiView.
@@ -236,6 +250,21 @@ und weitergebbar; ohne Gewaehrleistung.  Der volle Text liegt im
 Quellcode-Repository (LICENSE).
 
 Aenderungen
+
+0.3.3 (30.11.2026)
+- Fehler beim Start erscheinen jetzt auch als Requester (von der
+  Workbench gestartet gibt es keine Konsole); ein Chatfenster, das sich
+  nicht oeffnen laesst, etwa ohne BetterString.mcc, meldet das mit einem
+  Requester statt gar nicht.
+- Eine "gelesen von"-Zeile zaehlt nicht mehr als die Nachricht darueber:
+  Antworten, Zitieren, Reagieren usw. sind aus, solange sie markiert ist.
+- Die Raumliste zeichnet nur geaenderte Zeilen neu, statt sich neu zu
+  fuellen; unter MorphOS flackerte sie nach jeder Aenderung einer
+  Raumeinstellung.
+- Behoben (MorphOS): "gelesen von"-Zeilen hatten eine zufaellige Farbe
+  (gelb auf weissem Skin); sie behalten jetzt die Textfarbe des Skins.
+- Behoben (MorphOS): Ein Klick auf einen Link oeffnete nichts; jetzt wird
+  openurl.library direkt aufgerufen.
 
 0.3.2 (23.11.2026)
 - Behoben (MorphOS): Geoeffnete Bilder und Dateien blieben in MultiView

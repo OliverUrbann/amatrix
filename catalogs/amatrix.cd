@@ -1442,3 +1442,6 @@ The new passwords do not match.
 MSG_REMOVE_FROM_ROOM_Q (478//)
 Remove %s from the room?
 ;
+MSG_CHAT_WINDOW_FAILED (479//)
+The chat window could not be opened (NList.mcc, BetterString.mcc installed?)
+;

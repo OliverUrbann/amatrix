@@ -60,4 +60,26 @@ struct MUIMasterIFace;
 #define LIST_QUIET(list, on) set(list, MUIA_List_Quiet, on)
 #endif
 
+/* NList text: ESC P[RRGGBB] is an RGB colour for MUI 5's NList (OS 3, OS 4);
+ * MorphOS' NList takes the number for a pen number (some palette colour,
+ * yellow on a white skin), so there such lines keep the skin's text pen */
+#ifdef __MORPHOS__
+#define NLIST_RGB_PENS 0
+#else
+#define NLIST_RGB_PENS 1
+#endif
+
+/* openurl.library: called directly where its calls work (OS 3, MorphOS);
+ * on OS 4 (68k library on PowerPC) the OpenURL command of the same package */
+#if defined(__MORPHOS__)
+#include <proto/openurl.h>
+#define OPENURL_LIBRARY 1
+#elif defined(__amigaos4__)
+#define OPENURL_LIBRARY 0
+#define URL_OpenA(url, tags) ((void)(url), (void)(tags), 0UL)    /* not called there */
+#else
+#include "openurl_inline.h"
+#define OPENURL_LIBRARY 1
+#endif
+
 #endif
