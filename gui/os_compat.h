@@ -69,8 +69,8 @@ struct MUIMasterIFace;
 #define NLIST_RGB_PENS 1
 #endif
 
-/* openurl.library: called directly where its calls work (OS 3, MorphOS);
- * on OS 4 (68k library on PowerPC) the OpenURL command of the same package */
+/* openurl.library: called directly on OS 3 and MorphOS; OS 4 has no such
+ * library but its own C:URLOpen (URL prefs), see open_link() */
 #if defined(__MORPHOS__)
 #include <proto/openurl.h>
 #define OPENURL_LIBRARY 1

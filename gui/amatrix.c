@@ -97,7 +97,7 @@ static void open_catalog(const char *lang)
 struct Library *MUIMasterBase;
 MUI_IFACE_DEFINE;
 unsigned long __stack = 64 * 1024;
-static const char version[] __attribute__((used)) = "$VER: Amatrix 0.3.3 (30.11.2026)";
+static const char version[] __attribute__((used)) = "$VER: Amatrix 0.3.4 (30.11.2026)";
 
 #define AV 24                     /* avatar size in the room list */
 #define N_PLACEHOLDER 8
@@ -3804,6 +3804,23 @@ static void save_media(ChatWin *w, int mi, const char *to);
 static int open_link(ChatWin *w, int li, int quiet);
 static void free_media(ChatWin *w);
 
+static int link_at(ChatWin *w, LONG k, int pos);
+
+/* a click on a link's underlined text opens it (the button after it, too) */
+HOOKPROTONH(text_click_func, LONG, Object *obj, ULONG *param)
+{
+    ChatWin *w = (ChatWin *)param[0];
+    struct MUI_NList_TestPos_Result res;
+    int li;
+    (void)obj;
+    memset(&res, 0, sizeof res);
+    DoMethod(w->list, MUIM_NList_TestPos, MUI_MAXMAX, MUI_MAXMAX, &res);
+    if (res.entry < 0 || res.char_number < 0) return 0;
+    if ((li = link_at(w, res.entry, res.char_number)) >= 0) open_link(w, li, 0);
+    return 0;
+}
+MakeStaticHook(text_click_hook, text_click_func);
+
 HOOKPROTONH(chip_func, LONG, Object *obj, ULONG *param)
 {
     ChatWin *w = (ChatWin *)param[0];
@@ -4102,6 +4119,8 @@ static void open_chat_ex(const char *room_id, const char *thread_root)
     set(w->replyb, MUIA_Disabled, TRUE);
     DoMethod(w->list, MUIM_Notify, MUIA_NList_ButtonClick, MUIV_EveryTime, MUIV_Notify_Application, 4,
              MUIM_CallHook, &chip_hook, w, MUIV_TriggerValue);
+    DoMethod(w->list, MUIM_Notify, MUIA_NList_EntryClick, MUIV_EveryTime, MUIV_Notify_Application, 3,
+             MUIM_CallHook, &text_click_hook, w);
     set(w->win, MUIA_Window_ActiveObject, w->input);
     w->next = chats;
     chats = w;
@@ -4621,6 +4640,40 @@ static char *linkify(ChatWin *w, char *text)
     return out;
 }
 
+/* the link under character pos of line k (underlined text, see link_text()):
+ * its number, or -1.  The link's button comes after the text; a link that
+ * wraps has it on one of the following lines. */
+static int link_at(ChatWin *w, LONG k, int pos)
+{
+    Line *l = NULL;
+    const char *t, *b, *eid;
+    int i, under = 0, lines;
+    DoMethod(w->list, MUIM_NList_GetEntry, k, &l);
+    if (!l || !l->text || !l->eid || pos < 0 || pos >= (int)strlen(l->text)) return -1;
+    t = l->text;
+    eid = l->eid;
+    for (i = 0; i <= pos; i++)
+        if (t[i] == 27 && t[i + 1] == 'u') under = 1;
+        else if (t[i] == 27 && t[i + 1] == 'n') under = 0;
+    if (!under || t[pos] == 27 || (pos > 0 && t[pos - 1] == 27)) return -1;
+    b = t + pos;
+    for (lines = 0; lines < 4; lines++) {                /* a long link may wrap */
+        while ((b = strstr(b, "\33o[")) != NULL) {
+            const char *at = strchr(b, '@');
+            long v;
+            b += 3;
+            if (!at || strchr(b, ']') < at) continue;
+            v = strtol(at + 1, NULL, 10);
+            if (v & CLICK_LINK) return (int)(v & 0xffffff);
+        }
+        l = NULL;
+        DoMethod(w->list, MUIM_NList_GetEntry, k + 1 + lines, &l);
+        if (!l || !l->text || !l->eid || strcmp(l->eid, eid)) return -1;   /* same message only */
+        b = l->text;
+    }
+    return -1;
+}
+
 /* the browser (openurl.library); quiet: no requester (ARexx) */
 static int open_link(ChatWin *w, int li, int quiet)
 {
@@ -4637,10 +4690,21 @@ static int open_link(ChatWin *w, int li, int quiet)
             ok = URL_OpenA((STRPTR)w->links[li], tags);
             CloseLibrary(OpenURLBase);
         }
-    } else {
-        char cmd[1100];
-        snprintf(cmd, sizeof cmd, "OpenURL \"%s\"", w->links[li]);
+    } else {                       /* OS 4: its own URLOpen (URL prefs), else OpenURL if installed */
+        char cmd[1100], *q;
+        const char *u;
+        /* URLOpen LINK/F takes the rest of the line as it is, quotes too: so
+         * unquoted, with what the shell would read otherwise as %XX */
+        strcpy(cmd, "URLOpen ");
+        for (q = cmd + 8, u = w->links[li]; *u && q < cmd + sizeof cmd - 4; u++)
+            if (*u == ';' || *u == '"' || *u == ' ' || *u == '*' || *u == '\n') q += sprintf(q, "%%%02X", (unsigned char)*u);
+            else *q++ = *u;
+        *q = 0;
         ok = SystemTags((STRPTR)cmd, SYS_Input, 0, SYS_Output, 0, TAG_DONE) == 0;
+        if (!ok) {
+            snprintf(cmd, sizeof cmd, "OpenURL \"%s\"", w->links[li]);
+            ok = SystemTags((STRPTR)cmd, SYS_Input, 0, SYS_Output, 0, TAG_DONE) == 0;
+        }
     }
     if (!ok && !quiet)
         MUI_Request(app, w->win, 0, (STRPTR)"Amatrix", (STRPTR)tr(MSG_OK),
@@ -7089,6 +7153,40 @@ HOOKPROTONH(rx_links_func, LONG, Object *obj, ULONG *arg)
 }
 MakeStaticHook(rx_links_hook, rx_links_func);
 
+/* LINKHIT room: for the test - where a click on the list would open a link.
+ * Probes the visible list like mouse clicks (MUIM_NList_TestPos with window
+ * coordinates, as text_click_func), row by row; result "link:rows ..." */
+HOOKPROTONH(rx_linkhit_func, LONG, Object *obj, ULONG *arg)
+{
+    Room *r = room_by_name((char *)arg[0]);
+    ChatWin *w = r ? chat_by_room(r->id) : NULL;
+    int rows[64], i;
+    LONG x, y, x0, y0, x1, y1;
+    char b[600] = "";
+    (void)obj;
+    if (!w || !w->list || !_win(w->list)) return 5;
+    memset(rows, 0, sizeof rows);
+    x0 = _mleft(w->list); y0 = _mtop(w->list);
+    x1 = x0 + _mwidth(w->list); y1 = y0 + _mheight(w->list);
+    for (y = y0 + 1; y < y1; y += 3) {
+        int last = -1;
+        for (x = x0 + 1; x < x1; x += 4) {
+            struct MUI_NList_TestPos_Result res;
+            int li;
+            memset(&res, 0, sizeof res);
+            DoMethod(w->list, MUIM_NList_TestPos, x, y, &res);
+            if (res.entry < 0 || res.char_number < 0) continue;
+            li = link_at(w, res.entry, res.char_number);
+            if (li >= 0 && li < 64 && li != last) { rows[li]++; last = li; }
+        }
+    }
+    for (i = 0; i < 64; i++)
+        if (rows[i]) snprintf(b + strlen(b), sizeof b - strlen(b), "%s%d:%d", *b ? " " : "", i, rows[i]);
+    rexx_result(b);
+    return 0;
+}
+MakeStaticHook(rx_linkhit_hook, rx_linkhit_func);
+
 HOOKPROTONH(rx_openlink_func, LONG, Object *obj, ULONG *arg)
 {
     Room *r = room_by_name((char *)arg[0]);
@@ -8118,6 +8216,7 @@ static struct MUI_Command rexx_cmds[] = {
     { "OPENMEDIA", "ROOM/A,N/N/A",    2, &rx_openmedia_hook, { 0 } },
     { "LINKS",     "ROOM/F",          1, &rx_links_hook,    { 0 } },
     { "OPENLINK",  "ROOM/A,N/N/A",    2, &rx_openlink_hook, { 0 } },
+    { "LINKHIT",   "ROOM/F",          1, &rx_linkhit_hook,  { 0 } },
     { "REPLY",     "ROOM/A,TEXT/F",   2, &rx_reply_hook,    { 0 } },
     { "EDITLAST",  "ROOM/A,TEXT/F",   2, &rx_editlast_hook, { 0 } },
     { "DELETELAST", "ROOM/F",         1, &rx_deletelast_hook, { 0 } },

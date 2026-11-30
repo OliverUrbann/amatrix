@@ -820,6 +820,29 @@ async def scenario(ctx, amiga, srv, me):
     v = await amiga.until(voice, 90)
     check(v, f"voice message shown with its length ({v!r})")
 
+    # links: a click on the underlined text opens them, also on the wrapped
+    # part of a long one (LINKHIT probes the list like mouse clicks)
+    longurl = "https://www.example.org/" + "amiga-matrix-" * 12 + "ende.html"
+    await p.send(dm, "Lang: " + longurl)
+
+    async def long_link():
+        rc, r = await amiga.rexx("LINKS Alice")
+        return longurl in r.split() and r
+    v = await amiga.until(long_link, 60)
+    links = v.split() if v else []
+    await asyncio.sleep(2)
+    rc, v = await amiga.rexx("LINKHIT Alice")
+    hits = dict((int(a), int(b)) for a, b in (x.split(":") for x in v.split()))
+    il = links.index(longurl) if longurl in links else -1
+    check(hits.get(il, 0) >= 2 and len(hits) >= 2,
+          f"a click on the link text opens it, on both rows of a long one ({v!r}, long one is {il})")
+    await amiga.shot("04e-long-link")
+    rc, _ = await amiga.rexx(f"OPENLINK Alice {il}")
+    if SHOTS.endswith(os.path.join("amiga", "gui-shots")):
+        amiga.log(f"# OS 3 test environment: no openurl.library (OPENLINK rc {rc})")
+    else:
+        check(rc == "0", f"the link goes to the browser (OPENLINK rc {rc})")
+
 
     # sending: a picture (as if chosen in the requester / dropped as an icon)
     # and an Amiga file without extension

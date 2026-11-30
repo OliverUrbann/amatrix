@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.4 (30.11.2026)
+
+- Links open with a click on their underlined text, not only on the globe
+  button after it; also on the wrapped rows of a long link. NList reports
+  the clicked character (MUIM_NList_TestPos), which is mapped to the link.
+- Fixed (OS 4): links opened nothing; OS 4 has neither openurl.library nor
+  an OpenURL command, but its own C:URLOpen (URL prefs), which is now used
+  (OpenURL still as a fallback).
+- New ARexx command LINKHIT (for the GUI test): probes the message list
+  like mouse clicks and reports which links would open.
+
 ## 0.3.3 (30.11.2026)
 
 - Errors at startup (MUI missing, MUI interface could not be created) now

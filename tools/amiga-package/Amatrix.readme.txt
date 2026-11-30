@@ -2,7 +2,7 @@ Short:        Matrix chat client, E2E encrypted (MUI)
 Uploader:     oliver.urbann@gmail.com (Oliver Urbann)
 Author:       Oliver Urbann
 Type:         comm/misc
-Version:      0.3.3
+Version:      0.3.4
 Architecture: m68k-amigaos >= 3.0.0
 Requires:     MUI 5 (NList, BetterString), AmiSSL 5, TCP/IP stack, 68020+
 Distribution: Aminet
@@ -98,6 +98,13 @@ and distribute; provided as is, without warranty.  The full text is in the
 source repository (LICENSE).
 
 Changelog
+
+0.3.4 (30.11.2026)
+- Links open with a click on their underlined text, also on the
+  wrapped rows of a long link, not only on the globe button after it.
+- Fixed (OS 4): links opened nothing; the system's own URLOpen command
+  is now used (OpenURL as a fallback).
+- New ARexx command LINKHIT (for tests).
 
 0.3.3 (30.11.2026)
 - Errors at startup now also show in a requester (started from the
@@ -250,6 +257,14 @@ und weitergebbar; ohne Gewaehrleistung.  Der volle Text liegt im
 Quellcode-Repository (LICENSE).
 
 Aenderungen
+
+0.3.4 (30.11.2026)
+- Links oeffnen sich mit einem Klick auf den unterstrichenen Text, auch
+  in den umbrochenen Zeilen eines langen Links, nicht nur ueber den
+  Globus-Knopf dahinter.
+- Behoben (OS 4): Links oeffneten nichts; jetzt wird der systemeigene
+  Befehl URLOpen benutzt (OpenURL als Ausweichweg).
+- Neuer ARexx-Befehl LINKHIT (fuer Tests).
 
 0.3.3 (30.11.2026)
 - Fehler beim Start erscheinen jetzt auch als Requester (von der

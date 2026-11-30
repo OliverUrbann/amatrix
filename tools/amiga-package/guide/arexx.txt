@@ -193,6 +193,11 @@ MEDIA ROOM/F
     1 loading, 2 shown, 3 no preview.
 LINKS ROOM/F
     RESULT: the links of the window, separated by blanks.
+LINKHIT ROOM/F
+    Tries clicks all over the visible message list, as with the mouse.
+    RESULT: "N:HITS" for each link a click would open (N as in LINKS, HITS
+    the number of probed pixel rows, 3 apart, on which its underlined text
+    was hit), separated by blanks.
 
 --- Working on a message -----------------------------------------------
 
