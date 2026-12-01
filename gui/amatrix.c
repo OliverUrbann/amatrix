@@ -97,7 +97,7 @@ static void open_catalog(const char *lang)
 struct Library *MUIMasterBase;
 MUI_IFACE_DEFINE;
 unsigned long __stack = 64 * 1024;
-static const char version[] __attribute__((used)) = "$VER: Amatrix 0.3.5 (1.12.2026)";
+static const char version[] __attribute__((used)) = "$VER: Amatrix 0.3.6 (1.12.2026)";
 
 #define AV 24                     /* avatar size in the room list */
 #define N_PLACEHOLDER 8
@@ -8659,7 +8659,7 @@ static Object *build_app(void)
 
         SubWindow, win_spc = WindowObject,
             MUIA_Window_Title, tr(MSG_SPACE),
-            MUIA_Window_ID, MAKE_ID('A','M','X','S'),
+            MUIA_Window_ID, MAKE_ID('A','M','X','T'),   /* new in 0.3.6: not the old, tall size */
             WindowContents, VGroup,
                 Child, NListviewObject,
                     MUIA_NListview_NList, lst_spc = NListObject,
@@ -8796,6 +8796,7 @@ static Object *build_app(void)
                         End,
                         Child, VGroup, GroupFrameT(tr(MSG_KEYWORDS_LIKE_A_MENTION)),
                             Child, ListviewObject, MUIA_Weight, 30,
+                                MUIA_FixHeightTxt, "\n\n\n",            /* 4 lines: else the window grows */
                                 MUIA_Listview_List, lst_kw = ListObject, InputListFrame,
                                     MUIA_List_ConstructHook, MUIV_List_ConstructHook_String,
                                     MUIA_List_DestructHook, MUIV_List_DestructHook_String, End,
@@ -8858,6 +8859,7 @@ static Object *build_app(void)
                         End,
                         Child, VGroup, GroupFrameT(tr(MSG_IGNORED_USERS)),
                             Child, ListviewObject, MUIA_Weight, 30,
+                                MUIA_FixHeightTxt, "\n\n\n",            /* 4 lines: else the window grows */
                                 MUIA_Listview_List, lst_ign = ListObject, InputListFrame, End,
                             End,
                             Child, b_unign = SimpleButton(tr(MSG_STOP_IGNORING_2)),

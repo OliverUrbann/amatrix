@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.6 (1.12.2026)
+
+- The settings window was taller than needed (up to the full screen on
+  smaller screens): the keyword and ignored-user lists had no height of
+  their own and took what MUI gave them. They show four lines now, which
+  fixes the window's height; it also has a new window ID, so a size
+  remembered from 0.3.4 or 0.3.5 is not used.
+- Fixed: opening the settings before the first login (no server known
+  yet) crashed Amatrix: the network calls went to a process that did not
+  exist. All amx_async_* calls now return -1 without one.
+
 ## 0.3.5 (1.12.2026)
 
 - The settings window is split into tabs (notifications, chat, privacy,

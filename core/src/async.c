@@ -1067,8 +1067,9 @@ static char *dup0(const char *s) { return s ? strdup(s) : NULL; }
 static int cmd(AmxAsync *a, int what, unsigned long tag, const char *s1, const char *s2,
                int i1, int i2)
 {
-    Cmd *c = calloc(1, sizeof *c);
-    if (!c) return -1;
+    Cmd *c;
+    if (!a) return -1;                     /* no network process (e.g. before the first login) */
+    if (!(c = calloc(1, sizeof *c))) return -1;
     c->cmd = what;
     c->tag = tag;
     c->s1 = dup0(s1);
@@ -1111,6 +1112,7 @@ int amx_async_avatar(AmxAsync *a, const char *mxc_url, int size, unsigned long t
 
 int amx_async_create_room(AmxAsync *a, const AmxRoomOptions *opt, unsigned long tag)
 {
+    if (!a) return -1;                     /* see cmd() */
     Cmd *c = calloc(1, sizeof *c);
     int n = 0, i;
     if (!c) return -1;
@@ -1131,6 +1133,7 @@ int amx_async_create_room(AmxAsync *a, const AmxRoomOptions *opt, unsigned long 
 
 int amx_async_react(AmxAsync *a, const char *room_id, const char *event_id, const char *key, unsigned long tag)
 {
+    if (!a) return -1;                     /* see cmd() */
     Cmd *c = calloc(1, sizeof *c);
     if (!c) return -1;
     c->cmd = AMX_CMD_REACT;
@@ -1155,6 +1158,7 @@ int amx_async_media_save(AmxAsync *a, const char *media, int index, const char *
 int amx_async_send_reply(AmxAsync *a, const char *room_id, const char *reply_to, const char *thread_root,
                          const char *body, unsigned long tag)
 {
+    if (!a) return -1;                     /* see cmd() */
     Cmd *c = calloc(1, sizeof *c);
     if (!c) return -1;
     c->cmd = AMX_CMD_SEND_REPLY;
@@ -1169,6 +1173,7 @@ int amx_async_send_reply(AmxAsync *a, const char *room_id, const char *reply_to,
 
 int amx_async_edit(AmxAsync *a, const char *room_id, const char *event_id, const char *body, unsigned long tag)
 {
+    if (!a) return -1;                     /* see cmd() */
     Cmd *c = calloc(1, sizeof *c);
     if (!c) return -1;
     c->cmd = AMX_CMD_EDIT;
@@ -1187,6 +1192,7 @@ int amx_async_load_thread(AmxAsync *a, const char *room_id, const char *root, in
 int amx_async_send_file(AmxAsync *a, const char *room_id, const char *path, const char *name,
                         const char *thread_root, unsigned long tag)
 {
+    if (!a) return -1;                     /* see cmd() */
     Cmd *c = calloc(1, sizeof *c);
     if (!c) return -1;
     c->cmd = AMX_CMD_SEND_FILE;
@@ -1211,6 +1217,7 @@ int amx_async_room_settings(AmxAsync *a, const char *room_id, unsigned long tag)
 
 int amx_async_room_set(AmxAsync *a, const char *room_id, const char *what, const char *value, unsigned long tag)
 {
+    if (!a) return -1;                     /* see cmd() */
     Cmd *c = calloc(1, sizeof *c);
     if (!c) return -1;
     c->cmd = AMX_CMD_ROOM_SET;
@@ -1225,6 +1232,7 @@ int amx_async_room_set(AmxAsync *a, const char *room_id, const char *what, const
 int amx_async_moderate(AmxAsync *a, const char *room_id, const char *user, const char *action,
                        const char *reason, int level, unsigned long tag)
 {
+    if (!a) return -1;                     /* see cmd() */
     Cmd *c = calloc(1, sizeof *c);
     if (!c) return -1;
     c->cmd = AMX_CMD_MODERATE;
@@ -1263,8 +1271,9 @@ int amx_async_search(AmxAsync *a, const char *room_id, const char *term, unsigne
 
 static int cmd4(AmxAsync *a, int what, unsigned long tag, const char *s1, const char *s2, const char *s3, int i1, int i2)
 {
-    Cmd *c = calloc(1, sizeof *c);
-    if (!c) return -1;
+    Cmd *c;
+    if (!a) return -1;                     /* see cmd() */
+    if (!(c = calloc(1, sizeof *c))) return -1;
     c->cmd = what;
     c->tag = tag;
     c->s1 = dup0(s1);
@@ -1289,6 +1298,7 @@ int amx_async_relations(AmxAsync *a, const char *room_id, const char *event_id, 
 
 int amx_async_send_message(AmxAsync *a, const char *room_id, const AmxOutMsg *m, unsigned long tag)
 {
+    if (!a) return -1;                     /* see cmd() */
     Cmd *c = calloc(1, sizeof *c);
     if (!c) return -1;
     c->cmd = AMX_CMD_SEND_MSG;
@@ -1346,6 +1356,7 @@ int amx_async_space_add(AmxAsync *a, const char *space_id, const char *room_id, 
 { return cmd(a, AMX_CMD_SPACE_ADD, tag, space_id, room_id, on, 0); }
 int amx_async_report(AmxAsync *a, const char *room_id, const char *event_id, const char *reason, unsigned long tag)
 {
+    if (!a) return -1;                     /* see cmd() */
     Cmd *c = calloc(1, sizeof *c);
     if (!c) return -1;
     c->cmd = AMX_CMD_REPORT;
