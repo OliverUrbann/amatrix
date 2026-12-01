@@ -1,6 +1,6 @@
-Amatrix ist ein nativer Matrix-Client für das klassische AmigaOS, in C
-für 68020 und besser geschrieben (entwickelt und getestet auf einer
-Vampire V4SA mit echtem Kickstart und Workbench 3.9).  Er spricht direkt
+Amatrix ist ein nativer Matrix-Client für AmigaOS 3 (68020 und besser),
+AmigaOS 4 und MorphOS, in C geschrieben (entwickelt und getestet auf
+einer Vampire V4SA mit echtem Kickstart und Workbench 3.9).  Er spricht direkt
 mit dem Matrix-Server: keine Brücke, kein Proxy.
 
 Matrix ist ein offenes Chat-Protokoll (matrix.org).  Amatrix funktioniert
@@ -39,24 +39,28 @@ Merkmale
 
 Voraussetzungen
 ---------------
-- 68020 oder besser
-- MUI 5 (muimaster.library V20) mit NList.mcc, BetterString.mcc und
-  TextEditor.mcc (alle im MUI-5-Paket "contrib" enthalten)
-- MorphOS-Version: MorphOS 3.x mit installiertem NList.mcc,
-  BetterString.mcc und TextEditor.mcc; sie nutzt das OpenSSL des Systems,
-  kein AmiSSL
-- AmiSSL 5 und ein laufender TCP/IP-Stack (Roadshow, AmiTCP, ...)
+- AmigaOS 3.x: 68020 oder besser, MUI 5 (muimaster.library V20) mit
+  NList.mcc, BetterString.mcc und TextEditor.mcc (alle im MUI-5-Paket
+  "contrib" enthalten), AmiSSL 5 und ein TCP/IP-Stack (Roadshow, AmiTCP,
+  ...)
+- AmigaOS 4.1: MUI 5 mit denselben Klassen, AmiSSL 5
+- MorphOS 3.x: NList.mcc, BetterString.mcc und TextEditor.mcc
+  installiert; es nutzt das OpenSSL des Systems, kein AmiSSL
 
 Installation
 ------------
 Die Schublade "Amatrix" an einen beliebigen Ort kopieren.  Mehr ist nicht
-nötig; Programm, Icon und Sprachkataloge liegen alle darin.
+nötig.  Sie enthält für jedes System ein Programm: Amatrix_OS3 (AmigaOS 3,
+68k), Amatrix_OS4 (AmigaOS 4) und Amatrix_MorphOS; die beiden anderen
+können weg, und das eigene darf umbenannt werden (etwa in "Amatrix").
+Icons, Sprachkataloge und dieses Handbuch sind für alle drei dieselben.
 
 Erster Start
 ------------
-Doppelklick auf "Amatrix".  Beim ersten Mal geht es um drei Dinge: sich
-anmelden, die gespeicherten Daten mit einem Passwort schützen und das neue
-Gerät verifizieren, damit alte verschlüsselte Nachrichten lesbar werden.
+Doppelklick auf das Programm für dein System.  Beim ersten Mal geht es um
+drei Dinge: sich anmelden, die gespeicherten Daten mit einem Passwort
+schützen und das neue Gerät verifizieren, damit alte verschlüsselte
+Nachrichten lesbar werden.
 
 1. Anmelden
 

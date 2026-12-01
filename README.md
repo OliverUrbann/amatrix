@@ -1,8 +1,8 @@
 # Amatrix
 
-A native [Matrix](https://matrix.org) client for classic AmigaOS (68020 or
-better, AmigaOS 3.x), with end-to-end encryption and without a proxy or
-bridge.  It consists of a client library, `libamatrix`, and **Amatrix**, a
+A native [Matrix](https://matrix.org) client for AmigaOS 3 (68020 or
+better), AmigaOS 4 and MorphOS, with end-to-end encryption and without a
+proxy or bridge.  It consists of a client library, `libamatrix`, and **Amatrix**, a
 MUI chat client built on it.
 
 ![Amatrix: the room list and a chat window on the Workbench](screenshots/amatrix.png)
@@ -27,15 +27,20 @@ MUI chat client built on it.
 
 ## Requirements
 
-- 68020 or better, an FPU is recommended
-- MUI 5 with NList.mcc and BetterString.mcc
-- AmiSSL 5 and a TCP/IP stack (bsdsocket.library)
+- AmigaOS 3.x: 68020 or better (an FPU is recommended), MUI 5 with
+  NList.mcc and BetterString.mcc, AmiSSL 5 and a TCP/IP stack
+  (bsdsocket.library)
+- AmigaOS 4.1: MUI 5 with the same classes, AmiSSL 5
+- MorphOS 3.x: NList.mcc, BetterString.mcc and TextEditor.mcc (it uses the
+  system's OpenSSL)
 - Optional: Herald, openurl.library, opusdec (voice messages)
 
 ## Installation
 
 Download `Amatrix.lha` (with `Amatrix.readme`, the manual in English and
-German), unpack it and double click `Amatrix`.  At the first start enter the
+German) and unpack it.  The drawer holds one program per system:
+`Amatrix_OS3` (68k), `Amatrix_OS4` and `Amatrix_MorphOS`; double click
+yours (the others can go, and yours may be renamed).  At the first start enter the
 server (for example `https://matrix.org`), your user name and password.
 
 ## Building
@@ -50,7 +55,7 @@ make                    # Linux: build/native/{libamatrix.a,tests/*,tools/*}
 make TARGET=asan        # Linux with sanitizers
 make TARGET=amiga       # Amiga: build/amiga/...
 make TARGET=amiga gui   # the MUI client: build/amiga/gui/Amatrix
-tools/amiga-package/make-gui-package.sh   # build/amiga/Amatrix.lha + Amatrix.readme
+tools/amiga-package/make-gui-package.sh   # build/Amatrix.lha + Amatrix.readme (all systems)
 ```
 
 ## Layout

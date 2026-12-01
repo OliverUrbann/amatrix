@@ -2,19 +2,19 @@ Short:        Matrix chat client, E2E encrypted (MUI)
 Uploader:     oliver.urbann@gmail.com (Oliver Urbann)
 Author:       Oliver Urbann
 Type:         comm/misc
-Version:      0.3.6
-Architecture: m68k-amigaos >= 3.0.0
-Requires:     MUI 5 (NList, BetterString), AmiSSL 5, TCP/IP stack, 68020+
+Version:      0.3.7
+Architecture: m68k-amigaos >= 3.0.0; ppc-amigaos >= 4.1; ppc-morphos >= 3.0
+Requires:     MUI 5 (NList, BetterString), AmiSSL 5 (OS 3/4), TCP/IP
 Distribution: Aminet
 
 === English ===
 
-Amatrix is a native Matrix client for classic AmigaOS, written in C for
-the 68020 and better.  It talks to a Matrix server directly: no bridge,
-no proxy.  Matrix is an open protocol for chat (matrix.org); Amatrix
-connects to the Matrix network and chats with Element, FluffyChat and the
-other clients.  The user interface is MUI: a list of chats and rooms with
-pictures on the left, one chat window per room.
+Amatrix is a native Matrix client for AmigaOS 3 (68020 and up), AmigaOS 4
+and MorphOS, written in C.  It talks to a Matrix server directly: no
+bridge, no proxy.  Matrix is an open protocol for chat (matrix.org);
+Amatrix connects to the Matrix network and chats with Element, FluffyChat
+and the other clients.  The user interface is MUI: a list of chats and
+rooms with pictures on the left, one chat window per room.
 
 Features
 
@@ -41,12 +41,12 @@ Features
   A new language needs only a translation file (see the source).
 
 Requirements
-- 68020 or better
-- MUI 5 (muimaster.library V20) with NList.mcc, BetterString.mcc and
-  TextEditor.mcc (all in the MUI 5 "contrib" package)
-- MorphOS version: MorphOS 3.x with NList.mcc, BetterString.mcc and
-  TextEditor.mcc installed; it uses the system's OpenSSL, no AmiSSL
-- AmiSSL 5 and a running TCP/IP stack (Roadshow, AmiTCP, ...)
+- AmigaOS 3.x: 68020 or better, MUI 5 (muimaster.library V20) with
+  NList.mcc, BetterString.mcc and TextEditor.mcc (all in the MUI 5
+  "contrib" package), AmiSSL 5 and a TCP/IP stack (Roadshow, AmiTCP, ...)
+- AmigaOS 4.1: MUI 5 with the same classes, AmiSSL 5
+- MorphOS 3.x: NList.mcc, BetterString.mcc and TextEditor.mcc installed;
+  it uses the system's OpenSSL, no AmiSSL
 - Optional: Herald (Aminet util/cdity/Herald) for notifications,
   openurl.library to open links, opusdec for voice messages
 
@@ -58,8 +58,11 @@ browser login cannot log in.  If your account has no password yet, set
 one in Element first (Settings > Account > Change password).
 
 Installation
-Copy the drawer "Amatrix" wherever you like and double click "Amatrix".
-Program, icon and language catalogs are all inside the drawer.
+Copy the drawer "Amatrix" wherever you like.  It holds one program for
+each system: Amatrix_OS3 (AmigaOS 3, 68k), Amatrix_OS4 (AmigaOS 4) and
+Amatrix_MorphOS.  Double click yours; the other two can be deleted, and
+yours may be renamed (for example to "Amatrix").  Icons, language
+catalogs and manual are the same for all three.
 
 Documentation
 Amatrix.guide (AmigaGuide, open it with MultiView) is the manual: first
@@ -98,6 +101,11 @@ and distribute; provided as is, without warranty.  The full text is in the
 source repository (LICENSE).
 
 Changelog
+
+0.3.7 (1.12.2026)
+- One archive for AmigaOS 3, AmigaOS 4 and MorphOS: Amatrix_OS3,
+  Amatrix_OS4 and Amatrix_MorphOS in the same drawer.  Each program
+  finds its own icon (AppIcon, tool types) under any name.
 
 0.3.6 (1.12.2026)
 - The settings window is only as tall as it needs to be; its lists had
@@ -170,8 +178,8 @@ Changelog
 
 === Deutsch ===
 
-Amatrix ist ein nativer Matrix-Client fuer das klassische AmigaOS, in C
-fuer 68020 und besser geschrieben.  Er spricht direkt mit dem Matrix-
+Amatrix ist ein nativer Matrix-Client fuer AmigaOS 3 (68020 und besser),
+AmigaOS 4 und MorphOS, in C geschrieben.  Er spricht direkt mit dem Matrix-
 Server: keine Bruecke, kein Proxy.  Matrix ist ein offenes Chat-Protokoll
 (matrix.org); Amatrix verbindet sich mit dem Matrix-Netzwerk und chattet
 mit Element, FluffyChat und den anderen Clients.  Die Oberflaeche ist MUI:
@@ -207,13 +215,13 @@ Merkmale
   Quellcode).
 
 Voraussetzungen
-- 68020 oder besser
-- MUI 5 (muimaster.library V20) mit NList.mcc, BetterString.mcc und
-  TextEditor.mcc (alle im MUI-5-Paket "contrib" enthalten)
-- MorphOS-Version: MorphOS 3.x mit installiertem NList.mcc,
-  BetterString.mcc und TextEditor.mcc; sie nutzt das OpenSSL des
-  Systems, kein AmiSSL
-- AmiSSL 5 und ein laufender TCP/IP-Stack (Roadshow, AmiTCP, ...)
+- AmigaOS 3.x: 68020 oder besser, MUI 5 (muimaster.library V20) mit
+  NList.mcc, BetterString.mcc und TextEditor.mcc (alle im MUI-5-Paket
+  "contrib" enthalten), AmiSSL 5 und ein TCP/IP-Stack (Roadshow, AmiTCP,
+  ...)
+- AmigaOS 4.1: MUI 5 mit denselben Klassen, AmiSSL 5
+- MorphOS 3.x: NList.mcc, BetterString.mcc und TextEditor.mcc
+  installiert; es nutzt das OpenSSL des Systems, kein AmiSSL
 - Optional: Herald (Aminet util/cdity/Herald) fuer Benachrichtigungen,
   openurl.library zum Oeffnen von Links, opusdec fuer Sprachnachrichten
 
@@ -226,8 +234,12 @@ kein Passwort, vergib zuerst in Element eines (Einstellungen > Konto >
 Passwort aendern).
 
 Installation
-Die Schublade "Amatrix" an einen beliebigen Ort kopieren und "Amatrix"
-doppelklicken.  Programm, Icon und Sprachkataloge liegen alle darin.
+Die Schublade "Amatrix" an einen beliebigen Ort kopieren.  Sie enthaelt
+fuer jedes System ein Programm: Amatrix_OS3 (AmigaOS 3, 68k),
+Amatrix_OS4 (AmigaOS 4) und Amatrix_MorphOS.  Das passende
+doppelklicken; die beiden anderen koennen weg, und das eigene darf
+umbenannt werden (etwa in "Amatrix").  Icons, Sprachkataloge und
+Handbuch sind fuer alle drei dieselben.
 
 Dokumentation
 Amatrix.de.guide (AmigaGuide, mit MultiView oeffnen) ist das Handbuch:
@@ -268,6 +280,12 @@ und weitergebbar; ohne Gewaehrleistung.  Der volle Text liegt im
 Quellcode-Repository (LICENSE).
 
 Aenderungen
+
+0.3.7 (1.12.2026)
+- Ein Archiv fuer AmigaOS 3, AmigaOS 4 und MorphOS: Amatrix_OS3,
+  Amatrix_OS4 und Amatrix_MorphOS in derselben Schublade.  Jedes
+  Programm findet sein eigenes Icon (AppIcon, Tooltypes) unter jedem
+  Namen.
 
 0.3.6 (1.12.2026)
 - Das Einstellungsfenster ist nur noch so hoch wie noetig; seine Listen

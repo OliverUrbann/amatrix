@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.7 (1.12.2026)
+
+- One archive for all systems: the drawer holds Amatrix_OS3 (68k),
+  Amatrix_OS4 and Amatrix_MorphOS, each with its icon; catalogs, guides
+  and readme are shared. tools/amiga-package/make-gui-package.sh builds it
+  by default (TARGET=amiga/mos/os4 still make a package for one system).
+- Amatrix takes its own icon (AppIcon, tool type LANGUAGE) by the name it
+  was started under, from the Workbench or the shell, so it may be renamed;
+  "Amatrix" stays the fallback. The DEBUG log names the icon used.
+- Readme and guides: requirements per system, installation with the
+  three programs.
+
 ## 0.3.6 (1.12.2026)
 
 - The settings window was taller than needed (up to the full screen on

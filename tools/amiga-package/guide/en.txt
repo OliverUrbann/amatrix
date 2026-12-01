@@ -1,6 +1,6 @@
-Amatrix is a native Matrix client for classic AmigaOS, written in C for
-the 68020 and better (developed and tested on a Vampire V4SA with real
-Kickstart and Workbench 3.9).  It talks to a Matrix server directly: no
+Amatrix is a native Matrix client for AmigaOS 3 (68020 and up), AmigaOS 4
+and MorphOS, written in C (developed and tested on a Vampire V4SA with
+real Kickstart and Workbench 3.9).  It talks to a Matrix server directly: no
 bridge, no proxy.
 
 Matrix is an open protocol for chat (matrix.org).  Amatrix works with
@@ -34,25 +34,29 @@ Features
 
 Requirements
 ------------
-- 68020 or better
-- MUI 5 (muimaster.library V20) with NList.mcc, BetterString.mcc and
-  TextEditor.mcc (all in the MUI 5 "contrib" package)
-- MorphOS version: MorphOS 3.x with NList.mcc, BetterString.mcc and
-  TextEditor.mcc installed; it uses the system's OpenSSL, no AmiSSL
-- AmiSSL 5 and a running TCP/IP stack (Roadshow, AmiTCP, ...)
+- AmigaOS 3.x: 68020 or better, MUI 5 (muimaster.library V20) with
+  NList.mcc, BetterString.mcc and TextEditor.mcc (all in the MUI 5
+  "contrib" package), AmiSSL 5 and a TCP/IP stack (Roadshow, AmiTCP, ...)
+- AmigaOS 4.1: MUI 5 with the same classes, AmiSSL 5
+- MorphOS 3.x: NList.mcc, BetterString.mcc and TextEditor.mcc installed;
+  it uses the system's OpenSSL, no AmiSSL
 - Optional: Herald (Aminet util/cdity/Herald) for notifications,
   openurl.library to open links, opusdec for voice messages
 
 Installation
 ------------
-Copy the drawer "Amatrix" wherever you like.  Nothing else is needed; the
-program, its icon and the language catalogs are all inside the drawer.
+Copy the drawer "Amatrix" wherever you like.  Nothing else is needed.  It
+holds one program for each system: Amatrix_OS3 (AmigaOS 3, 68k),
+Amatrix_OS4 (AmigaOS 4) and Amatrix_MorphOS; the other two can be
+deleted, and yours may be renamed (for example to "Amatrix").  Icons,
+language catalogs and this manual are the same for all three.
 
 First start
 -----------
-Double click "Amatrix".  Three things happen the first time: you log in,
-you should protect the stored data with a password, and you can verify the
-new device so that old encrypted messages become readable.
+Double click the program for your system.  Three things happen the first
+time: you log in, you should protect the stored data with a password, and
+you can verify the new device so that old encrypted messages become
+readable.
 
 1. Logging in
 

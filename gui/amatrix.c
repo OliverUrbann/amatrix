@@ -97,7 +97,7 @@ static void open_catalog(const char *lang)
 struct Library *MUIMasterBase;
 MUI_IFACE_DEFINE;
 unsigned long __stack = 64 * 1024;
-static const char version[] __attribute__((used)) = "$VER: Amatrix 0.3.6 (1.12.2026)";
+static const char version[] __attribute__((used)) = "$VER: Amatrix 0.3.7 (1.12.2026)";
 
 #define AV 24                     /* avatar size in the room list */
 #define N_PLACEHOLDER 8
@@ -256,6 +256,7 @@ typedef struct {
 
 static AmxAsync *A;
 static int debug;                 /* DEBUG: log to PROGDIR:Amatrix.log */
+static char app_icon_path[320];   /* the program's icon (AppIcon, tooltypes), for the log */
 static Object *app, *win_main, *lv_rooms, *lst_rooms, *txt_status, *str_filter, *grp_space, *cyc_space;
 static Object *win_find, *str_find, *cyc_findwhere, *b_find, *lst_hits, *txt_find;
 static Object *win_acct, *str_pwold, *str_pwnew, *str_pwnew2, *b_pwgo, *str_dpw, *chk_derase, *b_dgo, *txt_acct;
@@ -9566,9 +9567,20 @@ int main(int argc, char **argv)
     load_prefs();
     started_at = time(NULL);
     if ((IconBase = OpenLibrary("icon.library", 37)) != NULL) {     /* for iconifying: the AppIcon */
-        char ip[320];
-        snprintf(ip, sizeof ip, "%sAmatrix", prog_dir);
+        char ip[320], name[108] = "";
+        /* the program's own icon: the archive holds one program per system
+         * (Amatrix_OS3, Amatrix_OS4, Amatrix_MorphOS), renamed as the user likes */
+        if (argc == 0 && argv && ((struct WBStartup *)argv)->sm_NumArgs > 0)
+            snprintf(name, sizeof name, "%s", (char *)((struct WBStartup *)argv)->sm_ArgList[0].wa_Name);
+        else if (GetProgramName((STRPTR)ip, sizeof ip))
+            snprintf(name, sizeof name, "%s", (char *)FilePart((STRPTR)ip));
+        snprintf(ip, sizeof ip, "%s%s", prog_dir, *name ? name : "Amatrix");
         dob_app = GetDiskObject((STRPTR)ip);
+        if (!dob_app) {                                    /* e.g. started under another name */
+            snprintf(ip, sizeof ip, "%sAmatrix", prog_dir);
+            dob_app = GetDiskObject((STRPTR)ip);
+        }
+        snprintf(app_icon_path, sizeof app_icon_path, "%s", ip);
         snprintf(ip, sizeof ip, "%sIcons/Amatrix-neu", prog_dir);
         dob_new = GetDiskObject((STRPTR)ip);
     }
@@ -9585,6 +9597,7 @@ int main(int argc, char **argv)
         amx_set_logfile(lp);
         debug = 1;
         amx_log("Amatrix started, %s", version + 6);
+        amx_log("icon: %s %s", dob_app ? "ok" : "none", app_icon_path);
     }
     if (args[0]) { free(cfg_server); cfg_server = strdup((char *)args[0]); }
     if (args[1]) { free(cfg_user); cfg_user = strdup((char *)args[1]); }
