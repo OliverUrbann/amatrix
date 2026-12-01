@@ -97,7 +97,7 @@ static void open_catalog(const char *lang)
 struct Library *MUIMasterBase;
 MUI_IFACE_DEFINE;
 unsigned long __stack = 64 * 1024;
-static const char version[] __attribute__((used)) = "$VER: Amatrix 0.3.4 (30.11.2026)";
+static const char version[] __attribute__((used)) = "$VER: Amatrix 0.3.5 (1.12.2026)";
 
 #define AV 24                     /* avatar size in the room list */
 #define N_PLACEHOLDER 8
@@ -271,7 +271,7 @@ static Object *win_recovery, *str_recovery, *txt_recovery, *b_recovery;
 static int verified;               /* this device signed (this session) */
 static Object *win_unlock, *str_unlock, *txt_unlock, *b_unlock;
 static Object *win_storepass, *str_sp1, *str_sp2, *txt_sp, *b_sp_set, *b_sp_del;
-static Object *win_settings, *chk_notify, *cyc_notify, *chk_previews, *chk_iconified, *txt_herald, *b_set_ok;
+static Object *win_settings, *chk_notify, *cyc_notify, *chk_previews, *chk_iconified, *txt_herald, *b_set_ok, *reg_settings;
 static Object *chk_readers;
 static Object *chk_typing, *chk_receipts, *chk_linkprev, *chk_linkprev_enc, *chk_hcache, *chk_avatars, *chk_joins,
               *chk_24h, *chk_compact;
@@ -280,6 +280,8 @@ static Object *win_info, *str_iname, *str_itopic, *cyc_ijoin, *cyc_ihist, *chk_i
 static Object *win_prof, *txt_pimg, *txt_pid, *str_pname, *b_ppic, *b_psave, *txt_pstatus;
 static Object *win_sess, *lst_sess, *str_sname, *b_srename, *str_spass, *b_sdelete, *txt_sstatus;
 static const char *notify_modes[] = { S_(MSG_ALL_MESSAGES), S_(MSG_DIRECT_MESSAGES_AND_MENTIONS), NULL };
+static const char *settings_pages[] = { S_(MSG_TAB_NOTIFY), S_(MSG_CHAT), S_(MSG_TAB_PRIVACY),
+                                        S_(MSG_TAB_LOOK), NULL };      /* short: MUI cuts tab titles */
 static struct DiskObject *dob_app, *dob_new;   /* AppIcon: normal / unread messages */
 struct Library *IconBase;
 static int store_protected;        /* the store has a passphrase */
@@ -8171,6 +8173,25 @@ MakeStaticHook(rx_focus_hook, rx_focus_func);
 
 /* WINDOWS: the titles of the windows on Amatrix' screen ("|" between them), for the
  * test's check that a viewer shows the opened file */
+static void open_settings(void);
+
+/* SETTINGS [PAGE]: opens the settings window (on tab PAGE, 0...; -1 closes
+ * it); RESULT "window height screen height" */
+HOOKPROTONH(rx_settings_func, LONG, Object *obj, ULONG *arg)
+{
+    struct Window *iw;
+    char b[40];
+    (void)obj;
+    if (arg[0] && *(LONG *)arg[0] < 0) { set(win_settings, MUIA_Window_Open, FALSE); return 0; }
+    if (arg[0]) set(reg_settings, MUIA_Group_ActivePage, *(LONG *)arg[0]);
+    open_settings();
+    if (!(iw = (struct Window *)xget(win_settings, MUIA_Window_Window))) return 5;
+    snprintf(b, sizeof b, "%d %d", (int)iw->Height, (int)iw->WScreen->Height);
+    rexx_result(b);
+    return 0;
+}
+MakeStaticHook(rx_settings_hook, rx_settings_func);
+
 HOOKPROTONH(rx_windows_func, LONG, Object *obj, ULONG *arg)
 {
     struct Window *iw = (struct Window *)xget(win_main, MUIA_Window_Window), *x;
@@ -8191,6 +8212,7 @@ MakeStaticHook(rx_windows_hook, rx_windows_func);
 
 static struct MUI_Command rexx_cmds[] = {
     { "WINDOWS",   NULL,              0, &rx_windows_hook,  { 0 } },
+    { "SETTINGS",  "PAGE/N",          1, &rx_settings_hook, { 0 } },
     { "FOCUS",     "WHAT/A",          1, &rx_focus_hook,    { 0 } },
     { "ROOMLISTBOX", NULL,            0, &rx_listbox_hook,  { 0 } },
     { "OPENCHAT",  "ROOM/F",          1, &rx_openchat_hook, { 0 } },
@@ -8756,109 +8778,123 @@ static Object *build_app(void)
             MUIA_Window_Title, tr(MSG_AMATRIX_SETTINGS),
             MUIA_Window_ID, MAKE_ID('A','M','X','S'),
             WindowContents, VGroup,
-                Child, VGroup, GroupFrameT(tr(MSG_NOTIFICATIONS)),
-                    Child, txt_herald = TextObject, MUIA_Text_Contents, "", End,
-                    Child, ColGroup(2),
-                        Child, Label1(tr(MSG_NOTIFY)),
-                        Child, HGroup,
-                            Child, chk_notify = CheckMark(TRUE),
-                            Child, HSpace(0),
+                Child, reg_settings = RegisterGroup(settings_pages), MUIA_CycleChain, TRUE,
+                    Child, VGroup,
+                        Child, VGroup, GroupFrameT(tr(MSG_NOTIFICATIONS)),
+                            Child, txt_herald = TextObject, MUIA_Text_Contents, "", End,
+                            Child, ColGroup(2),
+                                Child, Label1(tr(MSG_NOTIFY)),
+                                Child, HGroup,
+                                    Child, chk_notify = CheckMark(TRUE),
+                                    Child, HSpace(0),
+                                End,
+                                Child, Label1(tr(MSG_FOR)),
+                                Child, cyc_notify = CycleObject, MUIA_Cycle_Entries, notify_modes, End,
+                            End,
+                            Child, TextObject, MUIA_Text_Contents,
+                                tr(MSG_SINGLE_ROOMS_MENU_ROOM_MUTE), End,
                         End,
-                        Child, Label1(tr(MSG_FOR)),
-                        Child, cyc_notify = CycleObject, MUIA_Cycle_Entries, notify_modes, End,
+                        Child, VGroup, GroupFrameT(tr(MSG_KEYWORDS_LIKE_A_MENTION)),
+                            Child, ListviewObject, MUIA_Weight, 30,
+                                MUIA_Listview_List, lst_kw = ListObject, InputListFrame,
+                                    MUIA_List_ConstructHook, MUIV_List_ConstructHook_String,
+                                    MUIA_List_DestructHook, MUIV_List_DestructHook_String, End,
+                            End,
+                            Child, HGroup,
+                                Child, str_kw = StringObject, StringFrame, MUIA_String_MaxLen, 60, MUIA_CycleChain, TRUE, End,
+                                Child, b_kwadd = SimpleButton(tr(MSG_ADD)),
+                                Child, b_kwdel = SimpleButton(tr(MSG_R_EMOVE)),
+                            End,
+                        End,
+                        Child, VSpace(0),                    /* content at the top */
                     End,
-                    Child, TextObject, MUIA_Text_Contents,
-                        tr(MSG_SINGLE_ROOMS_MENU_ROOM_MUTE), End,
-                End,
-                Child, VGroup, GroupFrameT(tr(MSG_CHAT)),
-                    Child, ColGroup(2),
-                        Child, Label1(tr(MSG_PICTURE_PREVIEW_IN_THE_CHAT)),
-                        Child, HGroup,
-                            Child, chk_previews = CheckMark(TRUE),
-                            Child, HSpace(0),
+                    Child, VGroup,
+                        Child, VGroup,
+                            Child, ColGroup(2),
+                                Child, Label1(tr(MSG_PICTURE_PREVIEW_IN_THE_CHAT)),
+                                Child, HGroup,
+                                    Child, chk_previews = CheckMark(TRUE),
+                                    Child, HSpace(0),
+                                End,
+                            End,
+                            Child, TextObject, MUIA_Text_Contents,
+                                tr(MSG_WITHOUT_PREVIEW_A_CLICK_ON), End,
+                            Child, ColGroup(2),
+                                Child, Label1(tr(MSG_LINK_PREVIEW)),
+                                Child, HGroup,
+                                    Child, chk_linkprev = CheckMark(TRUE),
+                                    Child, HSpace(0),
+                                End,
+                                Child, Label1(tr(MSG_ALSO_IN_ENCRYPTED_ROOMS)),
+                                Child, HGroup,
+                                    Child, chk_linkprev_enc = CheckMark(FALSE),
+                                    Child, HSpace(0),
+                                End,
+                            End,
+                            Child, TextObject, MUIA_Text_Contents,
+                                tr(MSG_THE_SERVER_FETCHES_THE_PREVIEW), End,
                         End,
+                        Child, VSpace(0),                    /* content at the top */
                     End,
-                    Child, TextObject, MUIA_Text_Contents,
-                        tr(MSG_WITHOUT_PREVIEW_A_CLICK_ON), End,
-                    Child, ColGroup(2),
-                        Child, Label1(tr(MSG_LINK_PREVIEW)),
-                        Child, HGroup,
-                            Child, chk_linkprev = CheckMark(TRUE),
-                            Child, HSpace(0),
+                    Child, VGroup,
+                        Child, VGroup, GroupFrameT(tr(MSG_PRIVACY)),
+                            Child, ColGroup(2),
+                                Child, Label1(tr(MSG_SHOW_THAT_I_AM_TYPING)),
+                                Child, HGroup,
+                                    Child, chk_typing = CheckMark(TRUE),
+                                    Child, HSpace(0),
+                                End,
+                                Child, Label1(tr(MSG_SEND_READ_RECEIPTS)),
+                                Child, HGroup,
+                                    Child, chk_receipts = CheckMark(TRUE),
+                                    Child, HSpace(0),
+                                End,
+                                Child, Label1(tr(MSG_STORE_HISTORY_LOCALLY)),
+                                Child, HGroup,
+                                    Child, chk_hcache = CheckMark(TRUE),
+                                    Child, HSpace(0),
+                                End,
+                            End,
                         End,
-                        Child, Label1(tr(MSG_ALSO_IN_ENCRYPTED_ROOMS)),
-                        Child, HGroup,
-                            Child, chk_linkprev_enc = CheckMark(FALSE),
-                            Child, HSpace(0),
+                        Child, VGroup, GroupFrameT(tr(MSG_IGNORED_USERS)),
+                            Child, ListviewObject, MUIA_Weight, 30,
+                                MUIA_Listview_List, lst_ign = ListObject, InputListFrame, End,
+                            End,
+                            Child, b_unign = SimpleButton(tr(MSG_STOP_IGNORING_2)),
                         End,
+                        Child, VSpace(0),                    /* content at the top */
                     End,
-                    Child, TextObject, MUIA_Text_Contents,
-                        tr(MSG_THE_SERVER_FETCHES_THE_PREVIEW), End,
-                End,
-                Child, VGroup, GroupFrameT(tr(MSG_PRIVACY)),
-                    Child, ColGroup(2),
-                        Child, Label1(tr(MSG_SHOW_THAT_I_AM_TYPING)),
-                        Child, HGroup,
-                            Child, chk_typing = CheckMark(TRUE),
-                            Child, HSpace(0),
+                    Child, VGroup,
+                        Child, VGroup,
+                            Child, ColGroup(2),
+                                Child, Label1(tr(MSG_START_ICONIFIED)),
+                                Child, HGroup,
+                                    Child, chk_iconified = CheckMark(FALSE),
+                                    Child, HSpace(0),
+                                End,
+                                Child, Label1(tr(MSG_PICTURES_IN_THE_ROOM_LIST)),
+                                Child, HGroup,
+                                    Child, chk_avatars = CheckMark(TRUE),
+                                    Child, HSpace(0),
+                                End,
+                                Child, Label1(tr(MSG_SHOW_WHO_HAS_READ_WHAT)),
+                                Child, HGroup,
+                                    Child, chk_readers = CheckMark(TRUE),
+                                    Child, HSpace(0),
+                                End,
+                                Child, Label1(tr(MSG_SHOW_JOINS_AND_LEAVES)),
+                                Child, HGroup, Child, chk_joins = CheckMark(TRUE), Child, HSpace(0), End,
+                                Child, Label1(tr(MSG_24_HOUR_CLOCK)),
+                                Child, HGroup, Child, chk_24h = CheckMark(TRUE), Child, HSpace(0), End,
+                                Child, Label1(tr(MSG_COMPACT_NAME_ONLY_ON_CHANGE)),
+                                Child, HGroup, Child, chk_compact = CheckMark(FALSE), Child, HSpace(0), End,
+                            End,
+                            Child, TextObject, MUIA_Text_Contents,
+                                tr(MSG_FONT_AND_COLOURS_MENU_MUI), End,
+                            Child, ColGroup(2),
+                            End,
                         End,
-                        Child, Label1(tr(MSG_SEND_READ_RECEIPTS)),
-                        Child, HGroup,
-                            Child, chk_receipts = CheckMark(TRUE),
-                            Child, HSpace(0),
-                        End,
-                        Child, Label1(tr(MSG_STORE_HISTORY_LOCALLY)),
-                        Child, HGroup,
-                            Child, chk_hcache = CheckMark(TRUE),
-                            Child, HSpace(0),
-                        End,
-                    End,
-                End,
-                Child, VGroup, GroupFrameT(tr(MSG_KEYWORDS_LIKE_A_MENTION)),
-                    Child, ListviewObject, MUIA_Weight, 30,
-                        MUIA_Listview_List, lst_kw = ListObject, InputListFrame,
-                            MUIA_List_ConstructHook, MUIV_List_ConstructHook_String,
-                            MUIA_List_DestructHook, MUIV_List_DestructHook_String, End,
-                    End,
-                    Child, HGroup,
-                        Child, str_kw = StringObject, StringFrame, MUIA_String_MaxLen, 60, MUIA_CycleChain, TRUE, End,
-                        Child, b_kwadd = SimpleButton(tr(MSG_ADD)),
-                        Child, b_kwdel = SimpleButton(tr(MSG_R_EMOVE)),
-                    End,
-                End,
-                Child, VGroup, GroupFrameT(tr(MSG_IGNORED_USERS)),
-                    Child, ListviewObject, MUIA_Weight, 30,
-                        MUIA_Listview_List, lst_ign = ListObject, InputListFrame, End,
-                    End,
-                    Child, b_unign = SimpleButton(tr(MSG_STOP_IGNORING_2)),
-                End,
-                Child, VGroup, GroupFrameT(tr(MSG_STARTUP_AND_LOOK)),
-                    Child, ColGroup(2),
-                        Child, Label1(tr(MSG_START_ICONIFIED)),
-                        Child, HGroup,
-                            Child, chk_iconified = CheckMark(FALSE),
-                            Child, HSpace(0),
-                        End,
-                        Child, Label1(tr(MSG_PICTURES_IN_THE_ROOM_LIST)),
-                        Child, HGroup,
-                            Child, chk_avatars = CheckMark(TRUE),
-                            Child, HSpace(0),
-                        End,
-                        Child, Label1(tr(MSG_SHOW_WHO_HAS_READ_WHAT)),
-                        Child, HGroup,
-                            Child, chk_readers = CheckMark(TRUE),
-                            Child, HSpace(0),
-                        End,
-                        Child, Label1(tr(MSG_SHOW_JOINS_AND_LEAVES)),
-                        Child, HGroup, Child, chk_joins = CheckMark(TRUE), Child, HSpace(0), End,
-                        Child, Label1(tr(MSG_24_HOUR_CLOCK)),
-                        Child, HGroup, Child, chk_24h = CheckMark(TRUE), Child, HSpace(0), End,
-                        Child, Label1(tr(MSG_COMPACT_NAME_ONLY_ON_CHANGE)),
-                        Child, HGroup, Child, chk_compact = CheckMark(FALSE), Child, HSpace(0), End,
-                    End,
-                    Child, TextObject, MUIA_Text_Contents,
-                        tr(MSG_FONT_AND_COLOURS_MENU_MUI), End,
-                    Child, ColGroup(2),
+                        Child, VSpace(0),                    /* content at the top */
                     End,
                 End,
                 Child, b_set_ok = SimpleButton(tr(MSG_SAVE)),
@@ -9128,6 +9164,30 @@ static void update_menus(void)
     menu_enable(ID_RECOVERY, in); menu_enable(ID_STOREPASS, in); menu_enable(ID_LOGOUT, in);
 }
 
+static void open_settings(void)
+{
+    set(txt_herald, MUIA_Text_Contents, herald_here()
+        ? tr(MSG_NOTIFICATIONS_APPEAR_VIA_HERALD)
+        : tr(MSG_HERALD_IS_NOT_RUNNING_WITHOUT));
+    set(chk_notify, MUIA_Selected, opt_notify);
+    set(cyc_notify, MUIA_Cycle_Active, opt_notify_all ? 0 : 1);
+    set(chk_previews, MUIA_Selected, opt_previews);
+    set(chk_iconified, MUIA_Selected, opt_iconified);
+    set(chk_typing, MUIA_Selected, opt_typing);
+    amx_async_ignored(A, TAG_IGNLIST);
+    amx_async_keywords(A, TAG_KEYWORDS);
+    set(chk_receipts, MUIA_Selected, opt_receipts);
+    set(chk_linkprev, MUIA_Selected, opt_linkprev);
+    set(chk_linkprev_enc, MUIA_Selected, opt_linkprev_enc);
+    set(chk_hcache, MUIA_Selected, opt_hcache);
+    set(chk_avatars, MUIA_Selected, opt_avatars);
+    set(chk_readers, MUIA_Selected, opt_readers);
+    set(chk_joins, MUIA_Selected, opt_joins);
+    set(chk_24h, MUIA_Selected, opt_24h);
+    set(chk_compact, MUIA_Selected, opt_compact);
+    set(win_settings, MUIA_Window_Open, TRUE);
+}
+
 static void handle_id(ULONG id)
 {
     switch (id) {
@@ -9236,26 +9296,7 @@ static void handle_id(ULONG id)
         break;
     }
     case ID_SETTINGS:
-        set(txt_herald, MUIA_Text_Contents, herald_here()
-            ? tr(MSG_NOTIFICATIONS_APPEAR_VIA_HERALD)
-            : tr(MSG_HERALD_IS_NOT_RUNNING_WITHOUT));
-        set(chk_notify, MUIA_Selected, opt_notify);
-        set(cyc_notify, MUIA_Cycle_Active, opt_notify_all ? 0 : 1);
-        set(chk_previews, MUIA_Selected, opt_previews);
-        set(chk_iconified, MUIA_Selected, opt_iconified);
-        set(chk_typing, MUIA_Selected, opt_typing);
-        amx_async_ignored(A, TAG_IGNLIST);
-        amx_async_keywords(A, TAG_KEYWORDS);
-        set(chk_receipts, MUIA_Selected, opt_receipts);
-        set(chk_linkprev, MUIA_Selected, opt_linkprev);
-        set(chk_linkprev_enc, MUIA_Selected, opt_linkprev_enc);
-        set(chk_hcache, MUIA_Selected, opt_hcache);
-        set(chk_avatars, MUIA_Selected, opt_avatars);
-        set(chk_readers, MUIA_Selected, opt_readers);
-        set(chk_joins, MUIA_Selected, opt_joins);
-        set(chk_24h, MUIA_Selected, opt_24h);
-        set(chk_compact, MUIA_Selected, opt_compact);
-        set(win_settings, MUIA_Window_Open, TRUE);
+        open_settings();
         break;
     case ID_INFO: {
         Room *r = NULL;
@@ -9482,6 +9523,7 @@ static void tr_tables(void)
 {
     struct NewMenu *nm;
     tr_array(notify_modes, -1);
+    tr_array(settings_pages, -1);
     tr_array(join_names, -1);
     tr_array(hist_names, -1);
     tr_array(role_names, -1);

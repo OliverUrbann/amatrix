@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.5 (1.12.2026)
+
+- The settings window is split into tabs (notifications, chat, privacy,
+  startup and look) instead of all groups one below the other; it was
+  taller than the screen and needed scrolling.
+- New ARexx command SETTINGS [PAGE]: opens the settings window on a tab.
+
 ## 0.3.4 (30.11.2026)
 
 - Links open with a click on their underlined text, not only on the globe

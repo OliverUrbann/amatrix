@@ -2,7 +2,7 @@ Short:        Matrix chat client, E2E encrypted (MUI)
 Uploader:     oliver.urbann@gmail.com (Oliver Urbann)
 Author:       Oliver Urbann
 Type:         comm/misc
-Version:      0.3.4
+Version:      0.3.5
 Architecture: m68k-amigaos >= 3.0.0
 Requires:     MUI 5 (NList, BetterString), AmiSSL 5, TCP/IP stack, 68020+
 Distribution: Aminet
@@ -98,6 +98,12 @@ and distribute; provided as is, without warranty.  The full text is in the
 source repository (LICENSE).
 
 Changelog
+
+0.3.5 (1.12.2026)
+- The settings window is split into tabs (alerts, chat, privacy, look)
+  instead of all groups one below the other; it was taller than the
+  screen.
+- New ARexx command SETTINGS: opens the settings window on a tab.
 
 0.3.4 (30.11.2026)
 - Links open with a click on their underlined text, also on the
@@ -257,6 +263,13 @@ und weitergebbar; ohne Gewaehrleistung.  Der volle Text liegt im
 Quellcode-Repository (LICENSE).
 
 Aenderungen
+
+0.3.5 (1.12.2026)
+- Das Einstellungsfenster ist in Reiter aufgeteilt (Meldungen, Chat,
+  Privatsphaere, Ansicht), statt alle Gruppen untereinander zu zeigen;
+  es war hoeher als der Bildschirm.
+- Neuer ARexx-Befehl SETTINGS: oeffnet die Einstellungen auf einem
+  Reiter.
 
 0.3.4 (30.11.2026)
 - Links oeffnen sich mit einem Klick auf den unterstrichenen Text, auch

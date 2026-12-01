@@ -1445,3 +1445,15 @@ MSG_CHAT_WINDOW_FAILED
 La fenêtre de discussion n'a pas pu être ouverte (NList.mcc, BetterString.mcc installés ?)
 ; The chat window could not be opened (NList.mcc, BetterString.mcc installed?)
 ;
+MSG_TAB_NOTIFY
+Alertes
+; Alerts
+;
+MSG_TAB_PRIVACY
+Vie privée
+; Privacy
+;
+MSG_TAB_LOOK
+Apparence
+; Look
+;

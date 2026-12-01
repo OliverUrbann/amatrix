@@ -282,6 +282,10 @@ PASSWORD OLD/A,NEW/A
     Changes the Matrix password, as the account window does.
 ACCOUNTSTATE
     RESULT: the status line of that window.
+SETTINGS PAGE/N
+    Opens the settings window, on tab PAGE (0 notifications, 1 chat,
+    2 privacy, 3 startup and look) if given; -1 closes it.  RESULT: "window
+    height screen height".
 SETOPTION NAME/A,VALUE/N/A
     Sets an option of the settings window to VALUE (0 or 1), without
     saving it: linkprev, linkprev_enc (link preview, also in encrypted

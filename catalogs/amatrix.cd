@@ -1445,3 +1445,12 @@ Remove %s from the room?
 MSG_CHAT_WINDOW_FAILED (479//)
 The chat window could not be opened (NList.mcc, BetterString.mcc installed?)
 ;
+MSG_TAB_NOTIFY (480//)
+Alerts
+;
+MSG_TAB_PRIVACY (481//)
+Privacy
+;
+MSG_TAB_LOOK (482//)
+Look
+;

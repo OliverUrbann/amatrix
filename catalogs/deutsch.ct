@@ -1923,3 +1923,15 @@ MSG_CHAT_WINDOW_FAILED
 Das Chatfenster konnte nicht geöffnet werden (NList.mcc, BetterString.mcc installiert?)
 ; The chat window could not be opened (NList.mcc, BetterString.mcc installed?)
 ;
+MSG_TAB_NOTIFY
+Meldungen
+; Alerts
+;
+MSG_TAB_PRIVACY
+Privatsphäre
+; Privacy
+;
+MSG_TAB_LOOK
+Ansicht
+; Look
+;

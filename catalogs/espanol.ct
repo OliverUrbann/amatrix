@@ -1445,3 +1445,15 @@ MSG_CHAT_WINDOW_FAILED
 No se pudo abrir la ventana de chat (¿NList.mcc y BetterString.mcc instalados?)
 ; The chat window could not be opened (NList.mcc, BetterString.mcc installed?)
 ;
+MSG_TAB_NOTIFY
+Avisos
+; Alerts
+;
+MSG_TAB_PRIVACY
+Privacidad
+; Privacy
+;
+MSG_TAB_LOOK
+Aspecto
+; Look
+;

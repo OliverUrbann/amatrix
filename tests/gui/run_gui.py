@@ -249,6 +249,8 @@ class RemoteAmiga(Amiga):
         return True
 
     async def shot(self, name):
+        if hasattr(self.vm, "monitor"):      # QEMU (MorphOS): Shift wakes the screen blanker
+            await asyncio.get_running_loop().run_in_executor(None, self.vm.monitor, "sendkey shift")
         await asyncio.sleep(2)
         await asyncio.get_running_loop().run_in_executor(
             None, self.vm.screenshot, os.path.join(SHOTS, name + ".png"))
@@ -1548,6 +1550,15 @@ async def scenario(ctx, amiga, srv, me):
     v = await amiga.until(shown, 60)
     check(v, f"profile window shows name and picture ({v!r})")
     await amiga.shot("07c-profile")
+
+    # settings: one tab each, the window fits on the screen on every tab
+    for page in range(4):
+        rc, v = await amiga.rexx(f"SETTINGS {page}")
+        h = [int(x) for x in v.split()] if rc == "0" and len(v.split()) == 2 else [0, 0]
+        check(rc == "0" and 0 < h[0] <= h[1], f"settings tab {page}: window fits on the screen ({v!r})")
+        await asyncio.sleep(2)
+        await amiga.shot(f"07d-settings-{page}")
+    await amiga.rexx("SETTINGS -1")
 
     # leave the room created in the GUI for good: window closes, room gone
     if new:
