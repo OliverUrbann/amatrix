@@ -175,3 +175,17 @@ $(B)/gui/muicheck: gui/muicheck.c gui/mui_util.c gui/mui_util.h $(MUI_INC)/libra
 	@mkdir -p $(dir $@)
 	$(CC) $(GUI_CFLAGS) gui/muicheck.c gui/mui_util.c $(GUILIBS) -o $@
 	$(STRIP) $@
+
+# ---------------------------------------------------------------- GTK client
+# (Linux, TARGET=native: make gtk -> build/native/gtk/amatrix-gtk)
+GTK_SRC := gui-gtk/amatrix-gtk.c gui/richtext.c gui/markdown.c $(B)/gtk/strings.c
+gtk: $(B)/gtk/amatrix-gtk
+
+$(B)/gtk/strings.c: catalogs/amatrix.cd $(wildcard catalogs/*.ct) tools/gtk_strings.py tools/catalog.py
+	@mkdir -p $(dir $@)
+	python3 tools/gtk_strings.py catalogs/amatrix.cd catalogs $@
+
+$(B)/gtk/amatrix-gtk: $(GTK_SRC) gui-gtk/testctl.c gui/amatrix_strings.h $(B)/libamatrix.a $(B)/libolm.a
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $$(pkg-config --cflags gtk+-3.0) -Icore/include -Igui -Igui-gtk $(GTK_SRC) \
+	    $(B)/libamatrix.a $(B)/libolm.a $$(pkg-config --libs gtk+-3.0) $(LIBS) -lm -o $@
