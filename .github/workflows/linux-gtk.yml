@@ -48,7 +48,7 @@ jobs:
             echo './amatrix-gtk/install.sh    # to ~/.local with a menu entry; or start ./amatrix-gtk/amatrix-gtk'
             echo '```'
             echo
-            echo "Needs \`gtk+3.0\`, \`openssl\` and for emoji \`font-noto-emoji\` (apk add)."
+            echo "Needs \`gtk+3.0\`, \`openssl\` (apk add). An emoji font is included (Noto Color Emoji, SIL OFL)."
             echo
             echo "The Amiga versions (AmigaOS 3, AmigaOS 4, MorphOS) are on Aminet (comm/misc)."
           } > notes.md

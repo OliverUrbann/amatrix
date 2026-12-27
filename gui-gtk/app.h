@@ -295,7 +295,9 @@ int open_path(const char *path, GtkWidget *parent);
 void clip_write(const char *text);
 cairo_surface_t *own_icon(const char *name, int size, int scale, unsigned ink);      /* icons.c */
 GtkWidget *icon_button(const char *art, const char *tip);
-const char *button_theme_icon(const char *art);
+void emoji_font(void);
+#define EMOJI_FACE "Noto Color Emoji, emoji"           /* for pango markup */
+void emoji_check(GString *o);                         /* for the test */
 void hold_for_names(GtkWidget *box);
 const char *name_shown(void);
 GdkPixbuf *app_icon(int size, int unread);

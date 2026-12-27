@@ -169,18 +169,21 @@ async def own_scenario(ctx, cl, srv, me):
     await xdo("key", "Escape")
     check(menus() == 0, "Escape closes it")
 
-    # ---- icons: only names that mean exactly the button, else our own picture; holding tells the name
-    allowed = {"newchat": "chat-message-new im-message-new", "newroom": "chat-room-new user-group-new", "menu": "open-menu",
-               "up": "go-up", "reply": "mail-reply-sender", "edit": "document-edit gtk-edit", "trash": "edit-delete user-trash",
-               "react": "face-smile stock_smiley-1", "attach": "mail-attachment stock_attach",
-               "invite": "contact-new list-add-user", "info": "dialog-information", "leave": "system-log-out"}
-    for theme in ("Complete", "Humanity", "Adwaita"):              # (changed while the client runs)
+    # ---- the buttons look the same in every icon theme; holding one tells its name
+    def bar():
+        gx = tools
+        return subprocess.run(["convert", os.path.join(cl.shots, "o05-bar.png"), "-crop", f"500x60+0+{gx[1] + gx[5] - 8}", "+repage",
+                               "-format", "%#", "info:"], capture_output=True, text=True).stdout
+    tools, seen = geometry(await val("GEOM attach Alice")), set()
+    for theme in ("Complete", "Humanity", "Adwaita"):  # (changed while the client runs)
         await cl.rexx(f"ICONTHEME {theme}")
-        await asyncio.sleep(0.5)
-        used = {k: await val(f"ICON {k}") for k in allowed}
-        check(all(v == "own" or v in allowed[k].split() for k, v in used.items()), f"{theme}: only fitting icons ({used})")
-        rows = (list(allowed)[:3], list(allowed)[3:])
-        check(all(len({used[k] == "own" for k in r}) == 1 for r in rows), f"{theme}: each row of buttons is of one kind")
+        await cl.shot("o05-bar")
+        seen.add(bar())
+    check(len(seen) == 1 and "" not in seen, f"the tool bar is the same in three icon themes ({len(seen)})")
+
+    # ---- emoji: this system has no colour font (see gtkclient), the package's one is used
+    v = await val("EMOJI")
+    check(v.split()[1:3] == ["0", "0"] and "Noto Color Emoji" in v, f"all emoji of the picker have a colour picture ({v!r})")
     for what, name in (("attach Alice", "Anhang"), ("del Alice", "Löschen"), ("main.menu", "Menü")):
         if what == "main.menu":
             for n in ("Kaffeeklatsch", "Alice"):
@@ -484,6 +487,7 @@ async def run_part(part, a, binary, shots, log):
                 cl.start("--server", srv.https_url, "--user", me.localpart, "--password", me.password)
                 await asyncio.wait_for(run_gui.scenario(ctx, cl, srv, me), 3000)
             else:
+                cl.package()
                 cl.start()
                 await asyncio.wait_for(own_scenario(ctx, cl, srv, me), 1500)
         except Exception as e:                         # noqa: BLE001 (a test runner)

@@ -20,6 +20,11 @@ try:
     ans = s.recv(4096).decode()
     print("WINDOWS ->", ans.strip())
     ok = ans.startswith("0 ") and "Anmelden" in ans
+    if "--emoji" in sys.argv:                          # number, without picture, not in colour, font
+        s.sendall(b"EMOJI\n")
+        ans = s.recv(4096).decode().split(" ", 4)
+        print("EMOJI ->", ans)
+        ok = ok and ans[2:4] == ["0", "0"]
     s.sendall(b"QUIT\n")
 except OSError as e:
     print("no answer:", e)

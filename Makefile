@@ -181,7 +181,7 @@ $(B)/gui/muicheck: gui/muicheck.c gui/mui_util.c gui/mui_util.h $(MUI_INC)/libra
 GTK_MOD  := amatrix-gtk chat dialogs desktop icons testctl
 GTK_OBJ  := $(GTK_MOD:%=$(B)/gtk/%.o) $(B)/gtk/richtext.o $(B)/gtk/markdown.o $(B)/gtk/strings.o $(B)/gtk/art.o
 GTK_VER  := $(shell sed -n 's/.*$$VER: Amatrix \([0-9.]*\).*/\1/p' gui/amatrix.c)
-GTK_CFLAGS = $(CFLAGS) $$(pkg-config --cflags gtk+-3.0 gio-unix-2.0) -Icore/include -Igui -I$(CJSON) -DAMX_GTK_VERSION='"$(GTK_VER) (GTK)"'
+GTK_CFLAGS = $(CFLAGS) $$(pkg-config --cflags gtk+-3.0 gio-unix-2.0 fontconfig) -Icore/include -Igui -I$(CJSON) -DAMX_GTK_VERSION='"$(GTK_VER) (GTK)"'
 PREFIX  ?= /usr/local
 gtk: $(B)/gtk/amatrix-gtk
 
@@ -205,7 +205,7 @@ $(B)/gtk/strings.o $(B)/gtk/art.o: %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(B)/gtk/amatrix-gtk: $(GTK_OBJ) $(B)/libamatrix.a $(B)/libolm.a
-	$(CC) $(CFLAGS) $(GTK_OBJ) $(B)/libamatrix.a $(B)/libolm.a $$(pkg-config --libs gtk+-3.0 gio-unix-2.0) $(LIBS) -lm -o $@
+	$(CC) $(CFLAGS) $(GTK_OBJ) $(B)/libamatrix.a $(B)/libolm.a $$(pkg-config --libs gtk+-3.0 gio-unix-2.0 fontconfig) $(LIBS) -lm -o $@
 
 install-gtk: gtk
 	install -Dm755 $(B)/gtk/amatrix-gtk $(DESTDIR)$(PREFIX)/bin/amatrix-gtk

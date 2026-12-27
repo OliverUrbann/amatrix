@@ -4,6 +4,7 @@
  */
 #include "app.h"
 #include <glib/gstdio.h>
+#include <fontconfig/fontconfig.h>
 #include <gio/gio.h>
 #include <gtk/gtkx.h>
 #include <sys/stat.h>
@@ -271,24 +272,13 @@ GdkPixbuf *app_icon(int size, int unread)
     return b;
 }
 
-/* The buttons with a picture: the only theme icons they may use - names that
- * mean exactly this - else our own (icons.c).  Being understood goes before
- * fitting the theme: no look-alikes here.  And a row of buttons is of one
- * kind: all from the theme, or, if it lacks one of them, all ours. */
+/* The buttons with a picture: always our own (icons.c).  Icon themes have
+ * the names, but often mixed from several sets, so a row looked patched up. */
 #define ICON 36                                       /* pixels, in a button of about 46 */
-static const struct { const char *art; int row, name; const char *theme[3]; } buttons[] = {
-    { "newchat", 0, LX_B_NEWCHAT, { "chat-message-new", "im-message-new" } },
-    { "newroom", 0, LX_B_NEWROOM, { "chat-room-new", "user-group-new" } },
-    { "menu", 0, LX_MENU, { "open-menu" } },
-    { "up", 1, LX_B_OLDER, { "go-up" } },
-    { "reply", 1, LX_B_REPLY, { "mail-reply-sender" } },
-    { "edit", 1, LX_B_EDIT, { "document-edit", "gtk-edit" } },
-    { "trash", 1, LX_B_DELETE, { "edit-delete", "user-trash" } },
-    { "react", 1, LX_B_REACT, { "face-smile", "stock_smiley-1" } },
-    { "attach", 1, LX_B_ATTACH, { "mail-attachment", "stock_attach" } },
-    { "invite", 1, LX_B_INVITE, { "contact-new", "list-add-user" } },
-    { "info", 1, LX_B_INFO, { "dialog-information" } },
-    { "leave", 1, LX_B_LEAVE, { "system-log-out" } } };
+static const struct { const char *art; int name; } buttons[] = {
+    { "newchat", LX_B_NEWCHAT }, { "newroom", LX_B_NEWROOM }, { "menu", LX_MENU }, { "up", LX_B_OLDER }, { "reply", LX_B_REPLY },
+    { "edit", LX_B_EDIT }, { "trash", LX_B_DELETE }, { "react", LX_B_REACT }, { "attach", LX_B_ATTACH }, { "invite", LX_B_INVITE },
+    { "info", LX_B_INFO }, { "leave", LX_B_LEAVE } };
 
 static int button_no(const char *art)
 {
@@ -297,39 +287,16 @@ static int button_no(const char *art)
     return i;
 }
 
-static const char *in_theme(int i)
-{
-    const char *const *n = buttons[i].theme;
-    for (; *n; n++) if (gtk_icon_theme_has_icon(gtk_icon_theme_get_default(), *n)) return *n;
-    return NULL;
-}
-
-/* the theme's name for a button's picture, NULL: ours */
-const char *button_theme_icon(const char *art)
-{
-    int no = button_no(art), i;
-    for (i = 0; i < (int)G_N_ELEMENTS(buttons); i++) if (buttons[i].row == buttons[no].row && !in_theme(i)) return NULL;
-    return in_theme(no);
-}
-
-/* also when the user changes the icon theme (or the scale) while we run */
+/* also when the user changes the theme (or the scale) while we run */
 static void button_picture(GtkWidget *b)
 {
-    const char *art = g_object_get_data(G_OBJECT(b), "art"), *n = button_theme_icon(art);
-    GtkImage *img = GTK_IMAGE(gtk_button_get_image(GTK_BUTTON(b)));
-    if (n) {
-        gtk_image_set_from_icon_name(img, n, GTK_ICON_SIZE_DND);
-        gtk_image_set_pixel_size(img, ICON);
-    } else {
-        cairo_surface_t *s;
-        GdkRGBA k;
-        gtk_style_context_get_color(gtk_widget_get_style_context(gtk_widget_get_toplevel(b)), GTK_STATE_FLAG_NORMAL, &k);
-        s = own_icon(art, ICON, gtk_widget_get_scale_factor(b),
-                     (unsigned)(k.red * 255) << 16 | (unsigned)(k.green * 255) << 8 | (unsigned)(k.blue * 255));
-        gtk_image_set_pixel_size(img, -1);
-        gtk_image_set_from_surface(img, s);
-        cairo_surface_destroy(s);
-    }
+    cairo_surface_t *s;
+    GdkRGBA k;
+    gtk_style_context_get_color(gtk_widget_get_style_context(gtk_widget_get_toplevel(b)), GTK_STATE_FLAG_NORMAL, &k);
+    s = own_icon(g_object_get_data(G_OBJECT(b), "art"), ICON, gtk_widget_get_scale_factor(b),
+                 (unsigned)(k.red * 255) << 16 | (unsigned)(k.green * 255) << 8 | (unsigned)(k.blue * 255));
+    gtk_image_set_from_surface(GTK_IMAGE(gtk_button_get_image(GTK_BUTTON(b))), s);
+    cairo_surface_destroy(s);
 }
 
 GtkWidget *icon_button(const char *art, const char *tip)
@@ -342,7 +309,6 @@ GtkWidget *icon_button(const char *art, const char *tip)
     g_signal_connect(b, "notify::scale-factor", G_CALLBACK(button_picture), NULL);
     g_signal_connect(b, "realize", G_CALLBACK(button_picture), NULL);        /* now it has the window's colours */
     g_signal_connect_object(gtk_settings_get_default(), "notify::gtk-theme-name", G_CALLBACK(button_picture), b, G_CONNECT_SWAPPED | G_CONNECT_AFTER);
-    g_signal_connect_object(gtk_icon_theme_get_default(), "changed", G_CALLBACK(button_picture), b, G_CONNECT_SWAPPED);
     gtk_widget_set_tooltip_text(b, tip);
     atk_object_set_name(gtk_widget_get_accessible(b), lx(buttons[button_no(art)].name));
     gtk_widget_set_can_focus(b, FALSE);               /* the input keeps the focus */
@@ -664,6 +630,37 @@ void tray_state(GString *o)
     g_string_append_printf(o, "%d %d %d %d %d", tray_here(), iconified, tray_new, r.x + r.width / 2, r.y + r.height / 2);
 }
 G_GNUC_END_IGNORE_DEPRECATIONS
+
+/* ---------------------------------------------------------------- emoji
+ * Without a colour emoji font, emoji are boxes with numbers or crude line
+ * drawings.  The package brings one along (beside the program, or in
+ * ../share/amatrix); it is used if the system has none.  Before gtk_init(). */
+void emoji_font(void)
+{
+    static const char *const at[] = { "NotoColorEmoji.ttf", "../share/amatrix/NotoColorEmoji.ttf", NULL };
+    FcPattern *want = FcPatternCreate();
+    FcCharSet *cs = FcCharSetCreate();
+    FcObjectSet *os = FcObjectSetBuild(FC_FAMILY, (char *)NULL);
+    FcFontSet *have;
+    char *exe = g_file_read_link("/proc/self/exe", NULL), *dir = exe ? g_path_get_dirname(exe) : NULL;
+    int i, found;
+    FcCharSetAddChar(cs, 0x1f600);
+    FcCharSetAddChar(cs, 0x1f914);
+    FcPatternAddCharSet(want, FC_CHARSET, cs);
+    FcPatternAddBool(want, FC_COLOR, FcTrue);
+    have = FcFontList(NULL, want, os);
+    found = have && have->nfont > 0;
+    for (i = 0; !found && dir && at[i]; i++) {
+        char *f = g_build_filename(dir, at[i], NULL);
+        if (g_file_test(f, G_FILE_TEST_EXISTS)) found = FcConfigAppFontAddFile(NULL, (const FcChar8 *)f);
+        g_free(f);
+    }
+    if (have) FcFontSetDestroy(have);
+    FcObjectSetDestroy(os);
+    FcCharSetDestroy(cs);
+    FcPatternDestroy(want);
+    g_free(exe); g_free(dir);
+}
 
 void desktop_init(void)
 {

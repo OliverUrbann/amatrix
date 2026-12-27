@@ -25,9 +25,7 @@ It does what the Amiga version does:
 The room list has all menus at its menu button (or F10); a chat window shows only those
 about its room. The keys (Ctrl+N new chat, Ctrl+D search ...) work in every window.
 
-The buttons take the icons of the desktop's theme if it has one for each button of the
-row whose name means exactly the same (the list is in `desktop.c`), else all of them are
-our own (`icons.c`). Holding a button shows its
+The buttons have the same pictures in every theme (`icons.c`). Holding a button shows its
 name.
 
 A long press (or the right mouse button) on a room or a message opens its menu.
@@ -40,12 +38,12 @@ what does not work.
 For Alpine Linux (aarch64, musl), from the pre-release
 [`gtk-nightly`](https://github.com/OliverUrbann/amatrix/releases/tag/gtk-nightly):
 
-    apk add gtk+3.0 openssl font-noto-emoji      # as root, once
+    apk add gtk+3.0 openssl                      # as root, once
     tar xzf amatrix-gtk-alpine-aarch64.tar.gz
     ./amatrix-gtk/install.sh                     # to ~/.local, with a menu entry
 
-or just start `./amatrix-gtk/amatrix-gtk`. Without an emoji font, emoji show as empty
-boxes. Notifications need a notification service (Xfce: `xfce4-notifyd`).
+or just start `./amatrix-gtk/amatrix-gtk`. A colour emoji font comes with it (Noto Color Emoji, SIL Open Font License) and is
+used if the system has none. Notifications need a notification service (Xfce: `xfce4-notifyd`).
 
 ## Building
 

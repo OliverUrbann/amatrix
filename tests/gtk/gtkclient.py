@@ -63,6 +63,20 @@ class GtkClient:
 
     # ---- the program
 
+    def package(self):
+        """like the unpacked archive on a system without an emoji font"""
+        d = os.path.join(self.home, "pkg")
+        os.makedirs(d)
+        self.bin = shutil.copy(self.bin, d)
+        font = subprocess.run(["fc-match", "-f", "%{file}", "Noto Color Emoji"], capture_output=True, text=True).stdout
+        shutil.copy(font, os.path.join(d, "NotoColorEmoji.ttf"))
+        conf = os.path.join(self.home, "fonts.conf")
+        with open(conf, "w") as f:
+            f.write('<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>'
+                    '<include>/etc/fonts/fonts.conf</include><selectfont><rejectfont>'
+                    '<glob>/usr/share/fonts/*Emoji*</glob></rejectfont></selectfont></fontconfig>')
+        self.env["FONTCONFIG_FILE"] = conf
+
     def start(self, *args):
         if os.path.exists(self.sock):
             os.remove(self.sock)

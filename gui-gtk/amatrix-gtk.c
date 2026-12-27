@@ -1630,6 +1630,7 @@ int main(int argc, char **argv)
     GError *err = NULL;
     setlocale(LC_ALL, "");
     g_set_prgname("amatrix-gtk");
+    emoji_font();
     if (!gtk_init_with_args(&argc, &argv, NULL, opts, NULL, &err)) {
         fprintf(stderr, "amatrix-gtk: %s\n", err ? err->message : "no display");
         return 1;

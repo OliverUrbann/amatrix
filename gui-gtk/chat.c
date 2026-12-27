@@ -399,7 +399,7 @@ static void add_reaction_widgets(ChatWin *w, Msg *m)
             gtk_widget_set_halign(f, GTK_ALIGN_START);
         }
         k = clean(r->key);
-        t = g_markup_printf_escaped(own ? "%s <b>%d</b>" : "%s %d", k, n);
+        t = g_markup_printf_escaped(own ? "<span face=\"" EMOJI_FACE "\">%s</span> <b>%d</b>" : "<span face=\"" EMOJI_FACE "\">%s</span> %d", k, n);
         b = small_button(t, 1);
         if (own) gtk_style_context_add_class(gtk_widget_get_style_context(b), "suggested-action");
         g_object_set_data_full(G_OBJECT(b), "eid", g_strdup(m->eid), g_free);
@@ -831,10 +831,10 @@ static void pick_clicked(GtkWidget *b, gpointer d)
     gtk_popover_popdown(GTK_POPOVER(pop));
 }
 
-static void pick_button(GtkWidget *grid, ChatWin *w, const char *key, const char *tip, int n)
+static void pick_button(GtkWidget *grid, ChatWin *w, const char *key, const char *tip, int n, int cols)
 {
     GtkWidget *b = gtk_button_new(), *l = gtk_label_new(NULL);
-    char *mk = g_markup_printf_escaped("<span size=\"x-large\">%s</span>", key);
+    char *mk = g_markup_printf_escaped("<span face=\"" EMOJI_FACE "\" size=\"x-large\">%s</span>", key);
     gtk_label_set_markup(GTK_LABEL(l), mk);
     g_free(mk);
     gtk_container_add(GTK_CONTAINER(b), l);
@@ -843,7 +843,7 @@ static void pick_button(GtkWidget *grid, ChatWin *w, const char *key, const char
     gtk_widget_set_tooltip_text(b, tip);
     g_object_set_data(G_OBJECT(b), "key", (gpointer)key);
     g_signal_connect(b, "clicked", G_CALLBACK(pick_clicked), w);
-    gtk_grid_attach(GTK_GRID(grid), b, n % 9, n / 9, 1, 1);
+    gtk_grid_attach(GTK_GRID(grid), b, n % cols, n / cols, 1, 1);
 }
 
 /* the message a reaction is for: the marked one, else the newest of someone else */
@@ -865,13 +865,15 @@ void open_picker(ChatWin *w)
     const char *t = react_target(w);
     GtkWidget *pop, *g;
     guint i, k, n = 0;
+    int cols;
     if (!t) return;
+    cols = CLAMP((gtk_widget_get_allocated_width(w->win) - 50) / 52, 4, 9);      /* a popover must fit in its window */
     pop = gtk_popover_new(gtk_widget_get_mapped(w->reactb) ? w->reactb : w->entry);
     g = gtk_grid_new();
-    for (i = 0; i < G_N_ELEMENTS(picks); i++) pick_button(g, w, picks[i].key, tr(picks[i].help), n++);
+    for (i = 0; i < G_N_ELEMENTS(picks); i++) pick_button(g, w, picks[i].key, tr(picks[i].help), n++, cols);
     for (i = 0; i < G_N_ELEMENTS(shortcodes); i++) {
         for (k = 0; k < G_N_ELEMENTS(picks) && !same_key(picks[k].key, shortcodes[i].utf8); k++) ;
-        if (k == G_N_ELEMENTS(picks)) pick_button(g, w, shortcodes[i].utf8, shortcodes[i].code, n++);
+        if (k == G_N_ELEMENTS(picks)) pick_button(g, w, shortcodes[i].utf8, shortcodes[i].code, n++, cols);
     }
     g_object_set(g, "margin", 6, NULL);
     gtk_container_add(GTK_CONTAINER(pop), g);
@@ -880,6 +882,35 @@ void open_picker(ChatWin *w)
     g_signal_connect(pop, "closed", G_CALLBACK(gtk_widget_destroy), NULL);
     gtk_widget_show_all(g);
     gtk_popover_popup(GTK_POPOVER(pop));
+}
+
+/* emoji without a picture, and those not from a colour font */
+void emoji_check(GString *o)
+{
+    guint i, n = G_N_ELEMENTS(picks) + G_N_ELEMENTS(shortcodes);
+    int none = 0, plain_ = 0;
+    char *font = NULL;
+    for (i = 0; i < n; i++) {
+        PangoLayout *l = gtk_widget_create_pango_layout(win_main, NULL);
+        PangoLayoutIter *it;
+        char *mk = g_markup_printf_escaped("<span face=\"" EMOJI_FACE "\">%s</span>",
+                                           i < G_N_ELEMENTS(picks) ? picks[i].key : shortcodes[i - G_N_ELEMENTS(picks)].utf8);
+        pango_layout_set_markup(l, mk, -1);
+        none += pango_layout_get_unknown_glyphs_count(l);
+        it = pango_layout_get_iter(l);
+        if (pango_layout_iter_get_run_readonly(it)) {
+            PangoFontDescription *d = pango_font_describe(pango_layout_iter_get_run_readonly(it)->item->analysis.font);
+            if (!strstr(pango_font_description_get_family(d), "Emoji")) plain_++;
+            g_free(font);
+            font = g_strdup(pango_font_description_get_family(d));
+            pango_font_description_free(d);
+        }
+        pango_layout_iter_free(it);
+        g_object_unref(l);
+        g_free(mk);
+    }
+    g_string_append_printf(o, "%u %d %d %s", n, none, plain_, font ? font : "-");
+    g_free(font);
 }
 
 /* :code: in a text replaced by the emoji */
