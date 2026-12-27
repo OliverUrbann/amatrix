@@ -37,7 +37,7 @@ char **space_ids;
 int n_spaces;
 
 static guint net_watch;
-static GtkWidget *txt_status, *grp_space, **main_menu;
+static GtkWidget *txt_status, *grp_space, **main_menu, *main_popup;
 static GHashTable *room_rows;     /* room ID -> GtkListBoxRow */
 static GHashTable *avatars;       /* mxc URL -> GdkPixbuf (NULL: asked for) */
 static char *dir_config, *dir_data;
@@ -120,6 +120,7 @@ static const char *const lx_text[N_LX][7] = {
                          "Invia un'immagine o un file\n(o trascina i file sulla finestra)",
                          "Afbeelding of bestand versturen\n(of sleep bestanden naar het venster)",
                          "Skicka en bild eller fil\n(eller släpp filer på fönstret)" },
+    [LX_MENU] = { "Menu", "Menü", "Menú", "Menu", "Menu", "Menu", "Meny" },
     [LX_OPEN] = { "Open", "Öffnen", "Abrir", "Ouvrir", "Apri", "Openen", "Öppna" },
     [LX_LOGGED_OUT] = { "Logged out.", "Abgemeldet.", "Sesión cerrada.", "Déconnecté.", "Disconnesso.", "Afgemeld.",
                         "Utloggad." },
@@ -977,31 +978,67 @@ static GtkWidget *make_item(const Item *it, GtkWidget *win, ChatWin *w)
     return mi;
 }
 
-/* the menus, the same in the main window and in every chat window (on the
- * Amiga they belong to the program); items[id] = the widget */
-GtkWidget *make_menubar(GtkWidget *win, ChatWin *w, GtkWidget ***items)
+/* what a chat window's own menus hold: only what concerns its room; the rest
+ * is in the menu of the room list */
+static const Item m_chat[] = { { ID_INFO, MSG_MEMBERS_AND_SETTINGS, 't', 0 }, { ID_MUTE, MSG_MUTE, 'm', 0 },
+    { ID_FAV, MSG_FAVOURITE_ON_OFF, 'f', 0 }, { 0 }, { ID_POLLNEW, MSG_CREATE_POLL, 'u', 0 }, { ID_EXPORT, MSG_EXPORT_CHAT, 0, 0 },
+    { 0 }, { ID_LEAVE, MSG_LEAVE_ROOM, 'l', 0 }, { -1 } };
+static const Menu chat_menus[] = { { MSG_ROOM_2, m_chat }, { MSG_MESSAGE, m_msg }, { MSG_PERSON, m_person } };
+
+/* the keys belong to the window, not to menu items: they work for all
+ * actions in every window, also for those its menus do not show */
+static gboolean key_hit(GtkAccelGroup *ag, GObject *win, guint key, GdkModifierType mods, gpointer d)
 {
-    GtkWidget *bar = gtk_menu_bar_new();
+    ChatWin *w;
+    int id = GPOINTER_TO_INT(d);
+    (void)ag; (void)key; (void)mods;
+    for (w = chats; w && G_OBJECT(w->win) != win; w = w->next) ;
+    if (!w) w = current_chat();
+    if (action_enabled(id, menu_room(w, GTK_WIDGET(win)), w)) do_action(id, w, GTK_WIDGET(win));
+    return TRUE;
+}
+
+static void window_keys(GtkWidget *win)
+{
     GtkAccelGroup *ag = gtk_accel_group_new();
+    const Item *it;
     unsigned i;
-    *items = g_new0(GtkWidget *, N_ID);
+    for (i = 0; i < G_N_ELEMENTS(menus); i++)
+        for (it = menus[i].items; it->id >= 0; it++)
+            if (it->key) gtk_accel_group_connect(ag, it->key, GDK_CONTROL_MASK | (it->shift ? GDK_SHIFT_MASK : 0), GTK_ACCEL_VISIBLE,
+                                                 g_cclosure_new(G_CALLBACK(key_hit), GINT_TO_POINTER(it->id), NULL));
     gtk_window_add_accel_group(GTK_WINDOW(win), ag);
-    for (i = 0; i < G_N_ELEMENTS(menus); i++) {
-        GtkWidget *top = gtk_menu_item_new_with_label(menus[i].msg < 0 ? "Amatrix" : tr(menus[i].msg)), *m = gtk_menu_new();
+    g_object_unref(ag);
+}
+
+/* the menus into a bar (a chat window) or a popup (the room list's button); items[id] = the widget */
+static void fill_menus(GtkWidget *shell, const Menu *mn, unsigned n, GtkWidget *win, ChatWin *w, GtkWidget **items)
+{
+    unsigned i;
+    for (i = 0; i < n; i++) {
+        GtkWidget *top = gtk_menu_item_new_with_label(mn[i].msg < 0 ? "Amatrix" : tr(mn[i].msg)), *m = gtk_menu_new();
         const Item *it;
-        for (it = menus[i].items; it->id >= 0; it++) {
+        for (it = mn[i].items; it->id >= 0; it++) {
             GtkWidget *mi;
             if (it->id == ID_LOOK && !look_program(NULL)) continue;
             mi = it->id ? make_item(it, win, w) : gtk_separator_menu_item_new();
-            if (it->id) (*items)[it->id] = mi;
-            if (it->key) gtk_widget_add_accelerator(mi, "activate", ag, it->key,
-                                                    GDK_CONTROL_MASK | (it->shift ? GDK_SHIFT_MASK : 0), GTK_ACCEL_VISIBLE);
+            if (it->id) items[it->id] = mi;
+            if (it->key) gtk_accel_label_set_accel(GTK_ACCEL_LABEL(gtk_bin_get_child(GTK_BIN(mi))), it->key,
+                                                   GDK_CONTROL_MASK | (it->shift ? GDK_SHIFT_MASK : 0));
             gtk_menu_shell_append(GTK_MENU_SHELL(m), mi);
         }
         gtk_menu_item_set_submenu(GTK_MENU_ITEM(top), m);
-        gtk_menu_shell_append(GTK_MENU_SHELL(bar), top);
+        gtk_menu_shell_append(GTK_MENU_SHELL(shell), top);
     }
-    g_object_unref(ag);
+    gtk_widget_show_all(shell);
+}
+
+GtkWidget *make_menubar(GtkWidget *win, ChatWin *w, GtkWidget ***items)
+{
+    GtkWidget *bar = gtk_menu_bar_new();
+    *items = g_new0(GtkWidget *, N_ID);
+    fill_menus(bar, chat_menus, G_N_ELEMENTS(chat_menus), win, w, *items);
+    window_keys(win);
     return bar;
 }
 
@@ -1409,6 +1446,20 @@ static gboolean main_closed(GtkWidget *w, GdkEvent *e, gpointer d)
     return TRUE;                                      /* still needed while the chats close */
 }
 
+/* all menus at one button (a window of its own is no place for a wide bar) */
+static void menu_button(GtkWidget *b, gpointer d)
+{
+    (void)d;
+    update_menus();
+    gtk_menu_popup_at_widget(GTK_MENU(main_popup), b, GDK_GRAVITY_NORTH_EAST, GDK_GRAVITY_SOUTH_EAST, NULL);
+}
+
+static gboolean menu_key(GtkWidget *b)                /* F10, the menu key */
+{
+    menu_button(b, NULL);
+    return TRUE;
+}
+
 static void build_main(int hide)
 {
     GtkWidget *box, *sc, *b;
@@ -1420,7 +1471,10 @@ static void build_main(int hide)
     g_signal_connect(win_main, "delete-event", G_CALLBACK(main_closed), NULL);
     box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_container_add(GTK_CONTAINER(win_main), box);
-    gtk_box_pack_start(GTK_BOX(box), make_menubar(win_main, NULL, &main_menu), FALSE, FALSE, 0);
+    window_keys(win_main);
+    main_menu = g_new0(GtkWidget *, N_ID);
+    main_popup = reg("menu", gtk_menu_new());
+    fill_menus(main_popup, menus, G_N_ELEMENTS(menus), win_main, NULL, main_menu);
 
     grp_space = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     cyc_space = reg("space", gtk_combo_box_text_new());
@@ -1458,11 +1512,22 @@ static void build_main(int hide)
     gtk_box_set_homogeneous(GTK_BOX(b), TRUE);
     g_object_set(b, "margin", 4, NULL);
     {
-        GtkWidget *c = finger_button(tr(MSG_NEW_CHAT_2)), *r = finger_button(tr(MSG_NEW_ROOM_2));
+        static const char *const none[] = { NULL }, *const i_menu[] = { "open-menu", "open-menu-symbolic", NULL };
+        char *t1 = plain(tr(MSG_NEW_CHAT_2), 0), *t2 = plain(tr(MSG_NEW_ROOM_2), 0);
+        GtkWidget *c = reg("main.newchat", icon_button("newchat", none, t1)), *r = reg("main.newroom", icon_button("newroom", none, t2)),
+                  *m = reg("main.menu", icon_button("menu", i_menu, lx(LX_MENU)));
+        GtkAccelGroup *ag = gtk_accel_group_new();
+        g_free(t1); g_free(t2);
+        g_signal_connect(m, "clicked", G_CALLBACK(menu_button), NULL);
+        gtk_accel_group_connect(ag, GDK_KEY_F10, 0, 0, g_cclosure_new_swap(G_CALLBACK(menu_key), m, NULL));
+        gtk_accel_group_connect(ag, GDK_KEY_Menu, 0, 0, g_cclosure_new_swap(G_CALLBACK(menu_key), m, NULL));
+        gtk_window_add_accel_group(GTK_WINDOW(win_main), ag);
+        g_object_unref(ag);
         g_signal_connect(c, "clicked", G_CALLBACK(button_action), GINT_TO_POINTER(ID_NEWCHAT));
         g_signal_connect(r, "clicked", G_CALLBACK(button_action), GINT_TO_POINTER(ID_NEWROOM));
         gtk_box_pack_start(GTK_BOX(b), c, TRUE, TRUE, 0);
         gtk_box_pack_start(GTK_BOX(b), r, TRUE, TRUE, 0);
+        gtk_box_pack_start(GTK_BOX(b), m, TRUE, TRUE, 0);
     }
     gtk_box_pack_start(GTK_BOX(box), b, FALSE, FALSE, 0);
     txt_status = gtk_label_new("");
@@ -1490,6 +1555,7 @@ static void finger_css(void)
         ".amx-sep { padding: 6px 8px; }\n"
         "button.amx-finger, .amx-dlg entry, entry.amx-finger, .amx-dlg combobox button { min-height: 42px; }\n"
         "button.amx-tool { min-height: 42px; min-width: 42px; padding: 0 4px; }\n"
+        "toolbar button { min-width: 38px; }\n"
         ".amx-dlg checkbutton { min-height: 38px; }\n"
         ".amx-dlg notebook tab { min-height: 38px; }\n"
         "button.amx-chip { min-height: 32px; padding: 0 8px; }\n"

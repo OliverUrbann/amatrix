@@ -19,6 +19,59 @@ import icon_art  # noqa: E402
 NAMES = ("up", "invite", "leave", "react", "reply", "edit", "trash", "attach", "info")
 
 
+# drawn here in the same way: buttons only the GTK client has (its room list)
+OWN = {
+    "newchat": """..kkkkkkkkkk....
+.kwwwwwwwwwwk...
+kwwwwwwwwwwwlk..
+kwwwwwwwwwwwlkd.
+kwwkkwkkwkkwlkd.
+kwwkkwkkwkkwlkd.
+kwwwwwwwwwwwlkd.
+kwwwwwwwwwwwlkd.
+.kwwwwwwwwkkkkk.
+..kkwwwkkkkwwk..
+...kwwkddkkwwkkk
+...kwkd.kwwwwwwk
+...kkd..kwwwwwwk
+...kd...kkkwwkkk
+..........kwwkd.
+..........kkkkd.""",
+    "newroom": """...kkkk..kkkk...
+..kffffkkwwffk..
+..kffffkkffffk..
+...kffkddkffkd..
+..kkkkkkkkkkkk..
+.kbbbbbkGGGGGGk.
+kbbbbbbBkGGGGGGk
+kbbbbbbBkGGGGGGk
+kbbbbbbBkGkkkkkk
+kbbbbbbBkGkwwkGk
+kBBBBBBBkkkwwkkk
+kkkkkkkkkwwwwwwk
+.dddddddkwwwwwwk
+........kkkwwkkk
+..........kwwkd.
+..........kkkkd.""",
+    "menu": """................
+.kkkkkkkkkkkkk..
+.kwwwwwwwwwwlkd.
+.kkkkkkkkkkkkkd.
+..dddddddddddddd
+.kkkkkkkkkkkkk..
+.kwwwwwwwwwwlkd.
+.kkkkkkkkkkkkkd.
+..dddddddddddddd
+.kkkkkkkkkkkkk..
+.kwwwwwwwwwwlkd.
+.kkkkkkkkkkkkkd.
+..dddddddddddddd
+................
+................
+................""",
+}
+
+
 def main():
     src, out = sys.argv[1:3]
     text = open(src, encoding="utf-8").read()
@@ -31,8 +84,12 @@ def main():
             rows = re.findall(r'"([^"]{16})"', m.group(1))
             assert len(rows) == 16, n
             f.write(f"static const unsigned int a_{n}[256] = {{ " + ", ".join(colours.get(c, "0") for r in rows for c in r) + " };\n")
+        for n, art in OWN.items():
+            rows = art.split("\n")
+            assert len(rows) == 16 and all(len(r) == 16 for r in rows), n
+            f.write(f"static const unsigned int a_{n}[256] = {{ " + ", ".join(colours.get(c, "0") for r in rows for c in r) + " };\n")
         f.write("const unsigned int *amx_art(const char *name)\n{\n")
-        for n in NAMES:
+        for n in (*NAMES, *OWN):
             f.write(f'    if (!strcmp(name, "{n}")) return a_{n};\n')
         f.write("    return NULL;\n}\n")
         for n, badge in (("icon", False), ("icon_new", True)):

@@ -22,6 +22,9 @@ It does what the Amiga version does:
   panel's tray (the Amiga's AppIcon), with a badge for unread messages: a tap brings
   the windows back
 
+The room list has all menus at its menu button (or F10); a chat window shows only those
+about its room. The keys (Ctrl+N new chat, Ctrl+D search ...) work in every window.
+
 A long press (or the right mouse button) on a room or a message opens its menu.
 
 It is young: a development build, tested mostly in a virtual display. Please report

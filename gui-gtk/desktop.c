@@ -68,14 +68,18 @@ static void n_signal(GDBusConnection *c, const char *sender, const char *path, c
     } else if (!strcmp(sig, "NotificationClosed")) g_hash_table_remove(shown, room);
 }
 
+void notify_close(const char *room);
+
 static void got_id(GObject *o, GAsyncResult *res, gpointer room)
 {
     GVariant *r = g_dbus_connection_call_finish(G_DBUS_CONNECTION(o), res, NULL);
     guint32 id;
     if (r) {
         g_variant_get(r, "(u)", &id);
+        const ChatWin *w = chat_by_room(room);
         g_hash_table_insert(shown, room, GUINT_TO_POINTER(id));
         service = 1;
+        if (w && gtk_window_is_active(GTK_WINDOW(w->win))) notify_close(room);   /* opened meanwhile */
         g_variant_unref(r);
     } else g_free(room);
 }

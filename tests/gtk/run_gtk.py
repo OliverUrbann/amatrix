@@ -169,6 +169,25 @@ async def own_scenario(ctx, cl, srv, me):
     await xdo("key", "Escape")
     check(menus() == 0, "Escape closes it")
 
+    # ---- narrow windows: no menu bar that makes them wide
+    for win in ("main", "Alice"):
+        n = int(await val(f"GEOM min {win}"))
+        check(0 < n <= 300, f"window {win} can be made narrow ({n} pixels)")
+    await xdo("key", "ctrl+d")
+    check(await when("WGET find", lambda r: r == "1", 5), "a key of an action not in the chat's menus (Ctrl+D, search) works there")
+    await xdo("key", "Escape")
+    gx = geometry(await val("GEOM main.menu"))
+    await cl.rexx("CLOSECHAT Kaffeeklatsch")
+    await cl.rexx("CLOSECHAT Alice")
+    await asyncio.sleep(0.6)
+    await xdo("mousemove", gx[0] + gx[4] + gx[6] // 2, gx[1] + gx[5] + gx[7] // 2, "click", 1)
+    check(menus() == 1, f"the menu button in the room list opens the menus ({menus()})")
+    await xdo("key", "Escape")
+    await cl.rexx("OPENCHAT Kaffeeklatsch")
+    await cl.rexx("OPENCHAT Alice")
+    await when("LASTLINE Alice", lambda r: "nett" in r)
+    await asyncio.sleep(1)
+
     # ---- sending a file: the chooser fits on the screen; drag and drop
     upload = os.path.join(cl.home, "Einkauf.txt")
     with open(upload, "w") as f:
@@ -225,7 +244,7 @@ async def own_scenario(ctx, cl, srv, me):
 
     async def cleared():
         return not cl.notifications()["open"]
-    check(await cl.until(cleared, 20), "read: the notification is taken away")
+    check(await cl.until(cleared, 20), f"read: the notification is taken away ({cl.notifications()['open']})")
 
     # ---- iconify: with a tray, all windows go and its icon stays (the AppIcon)
     async def tray():

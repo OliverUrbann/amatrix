@@ -787,7 +787,7 @@ static int run(int id, char **a, GString *o)
         GList *top, *x, *sub, *y;
         rc = 5;
         (void)items;
-        bar = gtk_container_get_children(GTK_CONTAINER(gtk_bin_get_child(GTK_BIN(w ? w->win : win_main))))->data;
+        bar = w ? g_object_get_data(G_OBJECT(w->win), "menubar") : wid("menu");
         top = gtk_container_get_children(GTK_CONTAINER(bar));
         for (x = top; x && rc == 5; x = x->next) {
             sub = gtk_container_get_children(GTK_CONTAINER(gtk_menu_item_get_submenu(x->data)));
@@ -808,6 +808,13 @@ static int run(int id, char **a, GString *o)
         else if (!strncmp(a0, "attach ", 7) && chat_of(a0 + 7)) geom(chat_of(a0 + 7)->win, chat_of(a0 + 7)->attachb, o);
         else if (w) geom(w->win, w->entry, o);
         else if (wid(a0) && GTK_IS_WINDOW(wid(a0))) geom(wid(a0), NULL, o);
+        else if (!strncmp(a0, "min ", 4)) {              /* how narrow can it get */
+            GtkWidget *x = !strcmp(a0 + 4, "main") ? win_main : chat_of(a0 + 4) ? chat_of(a0 + 4)->win : NULL;
+            int mn = 0;
+            if (!x) return 5;
+            gtk_widget_get_preferred_width(gtk_bin_get_child(GTK_BIN(x)), &mn, NULL);
+            g_string_append_printf(o, "%d", mn);
+        }
         else if (wid(a0)) geom(gtk_widget_get_toplevel(wid(a0)), wid(a0), o);
         else return 5;
         break;
