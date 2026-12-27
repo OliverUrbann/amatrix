@@ -903,10 +903,16 @@ async def scenario(ctx, amiga, srv, me):
         rc, r = await amiga.rexx("LASTLINE Alice")
         return "Prima" in r and r
     v = await amiga.until(emoji_line, 120)
-    check(v and "^o[4]" in v and "^o[9]" in v and "^o[2]" in v and "?" not in v.split(":", 1)[-1],
-          f"emoji in a message shown as pictures ({v!r})")
-    v = await preview("Alice", "Prima ")
-    check(v and "?" not in v and v.count("\x1bA[") == 3, f"room list preview: emoji as pictures too ({v!r})")
+    if getattr(amiga, "gtk", False):         # the GTK client (tests/gtk): emoji of the system's font
+        same = "\U0001F602 und \U0001F984 und \u2764"
+        check(v and same in v, f"emoji in a message shown as they are ({v!r})")
+        v = await preview("Alice", "Prima ")
+        check(v and same in v, f"room list preview: emoji too ({v!r})")
+    else:
+        check(v and "^o[4]" in v and "^o[9]" in v and "^o[2]" in v and "?" not in v.split(":", 1)[-1],
+              f"emoji in a message shown as pictures ({v!r})")
+        v = await preview("Alice", "Prima ")
+        check(v and "?" not in v and v.count("\x1bA[") == 3, f"room list preview: emoji as pictures too ({v!r})")
 
     # formatted messages (HTML from Element) and mentions
     await p.c.room_send(dm, "m.room.message", {
@@ -1075,7 +1081,8 @@ async def scenario(ctx, amiga, srv, me):
             rc, r = await amiga.rexx("REACTIONS Kaffeeklatsch")
             return want(r) and r
         return await amiga.until(f, 120)
-    v = await reactions(lambda r: "thumbsup 2" in r and "joy 2" in r and "heart 1" in r and "tada 1" in r
+    joys = "joy 1" if getattr(amiga, "gtk", False) else "joy 2"      # GTK shows every emoji as it is
+    v = await reactions(lambda r: "thumbsup 2" in r and joys in r and "heart 1" in r and "tada 1" in r
                         and "other 1" in r)
     check(v, f"reactions under the messages, grouped and counted ({v!r})")
     rc, _ = await amiga.rexx("REACT Kaffeeklatsch heart")

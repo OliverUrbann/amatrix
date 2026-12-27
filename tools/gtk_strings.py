@@ -10,6 +10,7 @@ English text is used).  The MUI codes (\\33b etc.) stay in: the GTK client
 turns them into Pango markup or removes them.
 """
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -20,7 +21,13 @@ CODES = {'deutsch': 'de', 'espanol': 'es', 'francais': 'fr', 'italiano': 'it',
          'nederlands': 'nl', 'svenska': 'sv'}
 
 
+def utf8(text):
+    """the .cd's \\xNN are ISO-8859-1 characters: as UTF-8"""
+    return re.sub(r'\\x([0-9a-fA-F]{2})', lambda m: chr(int(m.group(1), 16)), text)
+
+
 def lit(text):
+    text = utf8(text)
     # the texts are C-escaped already; "" between pieces keeps a \xNN from
     # running into following hex digits
     return '"' + text.replace('\\x', '""\\x') + '"' if '\\x' in text else '"' + text + '"'

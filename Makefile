@@ -177,15 +177,37 @@ $(B)/gui/muicheck: gui/muicheck.c gui/mui_util.c gui/mui_util.h $(MUI_INC)/libra
 	$(STRIP) $@
 
 # ---------------------------------------------------------------- GTK client
-# (Linux, TARGET=native: make gtk -> build/native/gtk/amatrix-gtk)
-GTK_SRC := gui-gtk/amatrix-gtk.c gui/richtext.c gui/markdown.c $(B)/gtk/strings.c
+# (Linux, TARGET=native: make TARGET=native gtk -> build/native/gtk/amatrix-gtk)
+GTK_MOD  := amatrix-gtk chat dialogs desktop testctl
+GTK_OBJ  := $(GTK_MOD:%=$(B)/gtk/%.o) $(B)/gtk/richtext.o $(B)/gtk/markdown.o $(B)/gtk/strings.o $(B)/gtk/art.o
+GTK_VER  := $(shell sed -n 's/.*$$VER: Amatrix \([0-9.]*\).*/\1/p' gui/amatrix.c)
+GTK_CFLAGS = $(CFLAGS) $$(pkg-config --cflags gtk+-3.0 gio-unix-2.0) -Icore/include -Igui -I$(CJSON) -DAMX_GTK_VERSION='"$(GTK_VER) (GTK)"'
+PREFIX  ?= /usr/local
 gtk: $(B)/gtk/amatrix-gtk
 
 $(B)/gtk/strings.c: catalogs/amatrix.cd $(wildcard catalogs/*.ct) tools/gtk_strings.py tools/catalog.py
 	@mkdir -p $(dir $@)
 	python3 tools/gtk_strings.py catalogs/amatrix.cd catalogs $@
 
-$(B)/gtk/amatrix-gtk: $(GTK_SRC) gui-gtk/testctl.c gui/amatrix_strings.h $(B)/libamatrix.a $(B)/libolm.a
+$(B)/gtk/art.c: gui/amatrix.c tools/gtk_art.py tools/amiga-package/icon_art.py
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) $$(pkg-config --cflags gtk+-3.0) -Icore/include -Igui -Igui-gtk $(GTK_SRC) \
-	    $(B)/libamatrix.a $(B)/libolm.a $$(pkg-config --libs gtk+-3.0) $(LIBS) -lm -o $@
+	python3 tools/gtk_art.py gui/amatrix.c $(dir $@)
+
+$(B)/gtk/%.o: gui-gtk/%.c gui-gtk/app.h gui/amatrix_strings.h core/include/amatrix.h core/include/amatrix_async.h
+	@mkdir -p $(dir $@)
+	$(CC) $(GTK_CFLAGS) -c $< -o $@
+
+$(B)/gtk/richtext.o $(B)/gtk/markdown.o: $(B)/gtk/%.o: gui/%.c gui/%.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -Igui -c $< -o $@
+
+$(B)/gtk/strings.o $(B)/gtk/art.o: %.o: %.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(B)/gtk/amatrix-gtk: $(GTK_OBJ) $(B)/libamatrix.a $(B)/libolm.a
+	$(CC) $(CFLAGS) $(GTK_OBJ) $(B)/libamatrix.a $(B)/libolm.a $$(pkg-config --libs gtk+-3.0 gio-unix-2.0) $(LIBS) -lm -o $@
+
+install-gtk: gtk
+	install -Dm755 $(B)/gtk/amatrix-gtk $(DESTDIR)$(PREFIX)/bin/amatrix-gtk
+	install -Dm644 gui-gtk/amatrix.desktop $(DESTDIR)$(PREFIX)/share/applications/amatrix.desktop
+	install -Dm644 $(B)/gtk/amatrix.png $(DESTDIR)$(PREFIX)/share/icons/hicolor/96x96/apps/amatrix.png

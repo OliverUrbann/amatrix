@@ -1,113 +1,68 @@
 #!/usr/bin/env python3
 """GUI test of the GTK client (gui-gtk/), invisible under Xvfb.
 
-    tests/gtk/run_gtk.py [-v] [--keyboard]
+    tests/gtk/run_gtk.py [-v] [--part shared|own] [--target native|asan]
 
-Builds build/native/gtk/amatrix-gtk, starts a private Synapse
-(tests/server), an Xvfb display of the tablet's size (800x1280) with the Xfce
-window manager, and the client with its test socket (AMATRIX_TEST).  A peer
-(matrix-nio) chats with it; the checks talk to the client through the test
-socket the way the Amiga GUI test uses the ARexx port.  --keyboard docks the
-on-screen keyboard (onboard) and checks that the input stays above it.
+Builds build/TARGET/gtk/amatrix-gtk, starts a private Synapse (tests/server),
+an Xvfb display of a tablet's size (800x1280) with the Xfce window manager,
+and the client with its test socket (AMATRIX_TEST).
 
-TAP lines in build/native/gtk-test.log, screenshots in build/native/gtk-shots/.
+shared: the scenario of the Amiga GUI test (tests/gui/run_gui.py), check for
+        check; the test socket takes the commands of the ARexx port.
+own:    what is different here: login window, scrolling, small screen and
+        on-screen keyboard, dialogs through their widgets, mouse on links,
+        notifications, single instance, idle CPU, restart.
+
+TAP lines in build/TARGET/gtk-test.log, screenshots in build/TARGET/gtk-shots/.
 """
 import argparse, asyncio, os, shutil, signal, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOP = os.path.dirname(os.path.dirname(HERE))
-sys.path.insert(0, os.path.join(TOP, "tests"))
-sys.path.insert(0, os.path.join(TOP, "tests", "server"))
+for d in ("tests", "tests/server", "tests/gui", "tests/gtk"):
+    sys.path.insert(0, os.path.join(TOP, d))
 from server import TestServer, ensure_venv  # noqa: E402
+from gtkclient import DISPLAY, GI_PY, GtkClient, ShortSleeps  # noqa: E402
 
-DISPLAY = ":77"
 W, H = 800, 1280
-SHOTS = os.path.join(TOP, "build", "native", "gtk-shots")
-BIN = os.path.join(TOP, "build", "native", "gtk", "amatrix-gtk")
 
 
-class Client:
-    """amatrix-gtk with its test socket"""
-
-    def __init__(self, home, log, srv):
-        self.home, self.log, self.srv = home, log, srv
-        self.sock = os.path.join(home, "ctl.sock")
-        self.proc = None
-
-    def start(self):
-        env = dict(os.environ, DISPLAY=DISPLAY, HOME=self.home, LANG="de_DE.UTF-8",
-                   XDG_CONFIG_HOME=os.path.join(self.home, ".config"),
-                   XDG_DATA_HOME=os.path.join(self.home, ".local", "share"),
-                   SSL_CERT_FILE=self.srv.ca_pem, AMATRIX_TEST=self.sock, GTK_THEME="Adwaita",
-                   NO_AT_BRIDGE="1", ASAN_OPTIONS="detect_leaks=0")
-        if os.path.exists(self.sock):
-            os.remove(self.sock)
-        self.out = open(os.path.join(self.home, "client-out.txt"), "a")
-        self.proc = subprocess.Popen([BIN], env=env, stdout=self.out, stderr=subprocess.STDOUT)
-        end = time.time() + 20
-        while time.time() < end and not os.path.exists(self.sock):
-            time.sleep(0.1)
-
-    async def cmd(self, line):
-        r, w = await asyncio.open_unix_connection(self.sock)
-        w.write((line + "\n").encode())
-        await w.drain()
-        ans = (await asyncio.wait_for(r.readline(), 30)).decode().rstrip("\n")
-        w.close()
-        rc, _, res = ans.partition(" ")
-        res = res.replace("\\n", "\n").replace("\\\\", "\\")
-        self.log(f"# {line[:70]!r} -> {rc} {res[:200]!r}")
-        return int(rc), res
-
-    async def until(self, fn, secs):
-        end = time.time() + secs
-        while time.time() < end:
-            v = await fn()
-            if v:
-                return v
-            await asyncio.sleep(0.5)
-        return None
-
-    def cpu_ticks(self):
-        with open(f"/proc/{self.proc.pid}/stat") as f:
-            st = f.read().rsplit(")", 1)[1].split()
-        return int(st[11]) + int(st[12])          # utime + stime
-
-    def stop(self):
-        if self.proc and self.proc.poll() is None:
-            self.proc.terminate()
-            try:
-                self.proc.wait(10)
-            except subprocess.TimeoutExpired:
-                self.proc.kill()
+def geometry(g):
+    return [int(x) for x in g.split()]
 
 
-def shot(name):
-    subprocess.run(["import", "-display", DISPLAY, "-window", "root", os.path.join(SHOTS, name + ".png")],
-                   capture_output=True)
-
-
-async def scenario(ctx, cl, srv, me, keyboard):
+async def own_scenario(ctx, cl, srv, me):
     from nio import RoomCreateResponse
     check = ctx.check
 
-    async def status():
-        return (await cl.cmd("STATUS"))[1]
+    async def val(cmd):
+        return (await cl.rexx(cmd))[1]
 
-    # the login window
-    await asyncio.sleep(2)
-    rc, wins = await cl.cmd("WINDOWS")
+    async def when(cmd, want, secs=60):
+        """the command's result once want(result), else None"""
+        async def f():
+            rc, r = await cl.rexx(cmd)
+            return (r or "-") if rc == "0" and want(r) else None
+        return await cl.until(f, secs)
+
+    async def online(secs=120):
+        return await when("STATUS", lambda r: r.startswith("Online"), secs)
+
+    def mouse(x, y, button=1):
+        subprocess.run(["xdotool", "mousemove", str(x), str(y), "click", str(button)], env=cl.env)
+
+    # ---- login window
+    await asyncio.sleep(1)
+    wins = await val("WINDOWS")
     check("Anmelden" in wins, f"login window open ({wins!r})")
-    shot("00-login")
-    rc, _ = await cl.cmd(f"LOGIN {srv.https_url} {me.localpart} wrong-password")
-    lt = await cl.until(lambda: _login_failed(cl), 60)
-    check(lt, f"wrong password: the login window says so ({lt!r})")
-    rc, _ = await cl.cmd(f"LOGIN {srv.https_url} {me.localpart} {me.password}")
-    st = await cl.until(lambda: _online(cl), 120)
+    await cl.shot("o00-login")
+    await cl.rexx(f"LOGIN {srv.https_url} {me.localpart} wrong-password")
+    v = await when("WGET login.text", lambda r: r and "..." not in r)
+    check(v, f"wrong password: the login window says so ({v!r})")
+    await cl.rexx(f"LOGIN {srv.https_url} {me.localpart} {me.password}")
+    st = await online()
     check(st, f"online ({st})")
-    rc, wins = await cl.cmd("WINDOWS")
-    check("Anmelden" not in wins, "login window closed after the login")
-    shot("01-online")
+    check("Anmelden" not in await val("WINDOWS"), "login window closed after the login")
 
     p = await ctx.peer()
     await p.c.set_displayname("Alice")
@@ -117,208 +72,252 @@ async def scenario(ctx, cl, srv, me, keyboard):
     check(isinstance(dm, RoomCreateResponse), "peer: direct chat created")
     dm = dm.room_id
     room = await p.create_room(invite=[me.user_id], encrypted=True, name="Kaffeeklatsch")
+    check(await when("STATUS", lambda r: "invites=2" in r, 120), "two invitations in the list")
 
-    async def invites():
-        return "invites=2" in await status()
-    check(await cl.until(invites, 120), "two invitations in the list")
-    rc, v = await cl.cmd("ROOMLINE Kaffeeklatsch")
-    check(v == "Einladung von Alice", f"second line of an invitation names the inviter ({v!r})")
-    rc, v = await cl.cmd("ROOMS")
-    shot("02-invitations")
-
-    rc1, _ = await cl.cmd("ACCEPT Alice")
-    rc2, _ = await cl.cmd("ACCEPT Kaffeeklatsch")
-    check(rc1 == 0 and rc2 == 0, f"accepted both (rc {rc1}, {rc2})")
+    # an invitation answered with its buttons in the requester
+    await cl.rexx("ACCEPT Alice")
+    await cl.rexx("ACCEPT Kaffeeklatsch")
     ok = await p.wait(lambda: p.joined(dm, me.user_id) and p.joined(room, me.user_id), 120)
     check(ok, "peer sees the client in both rooms")
-    # an accepted invitation opens its chat (as on the Amiga): close them again
-    await asyncio.sleep(3)
-    await cl.cmd("CLOSE Alice")
-    await cl.cmd("CLOSE Kaffeeklatsch")
+    for n in ("Alice", "Kaffeeklatsch"):              # an accepted invitation opens its chat
+        await when(f"BUSY {n}", lambda r: True, 30)
+        await cl.rexx(f"CLOSECHAT {n}")
     await p.refresh_devices(me.user_id)
 
-    # history for "older": 45 messages before the chat is opened
+    # ---- scrolling: more unread than one page, older pages above
     for i in range(1, 46):
         await p.c.room_send(room, "m.room.message", {"msgtype": "m.text", "body": f"Nachricht {i}"},
                             ignore_unverified_devices=True)
     await p.send(room, "Wer hat <Kuchen> & Kaffee mitgebracht? https://example.org/kuchen")
-
-    async def roomline():
-        rc, v = await cl.cmd("ROOMLINE Kaffeeklatsch")
-        return v if "Kuchen" in v else None
-    v = await cl.until(roomline, 120)
-    check(v and v.startswith("Alice: Wer hat <Kuchen>"), f"room list shows the newest message ({v!r})")
-    rc, n = await cl.cmd("UNREAD Kaffeeklatsch")
-    check(int(n or 0) >= 1, f"unread count in the room list ({n})")
-    shot("03-roomlist")
-
-    # open the chat: the newest page, the 'new messages' mark, at the bottom
-    rc, _ = await cl.cmd("OPENCHAT Kaffeeklatsch")
-    check(rc == 0, "chat window opened")
-
-    async def loaded():
-        rc, b = await cl.cmd("BUSY Kaffeeklatsch")
-        return b if rc == 0 and b.startswith("0|") else None
-    check(await cl.until(loaded, 120), "history loaded")
+    v = await when("ROOMLINE Kaffeeklatsch", lambda r: "Kuchen" in r, 120)
+    check(v and v.startswith("Alice: Wer hat <Kuchen>"), f"room list: special characters intact ({v!r})")
+    await cl.shot("o03-roomlist")
+    await cl.rexx("OPENCHAT Kaffeeklatsch")
+    check(await when("BUSY Kaffeeklatsch", lambda r: r.startswith("0|"), 120), "history loaded")
     await asyncio.sleep(1)
-    rc, t = await cl.cmd("TEXTS 200 Kaffeeklatsch")
-    lines = t.split("\n")
+    lines = (await val("TEXTS Kaffeeklatsch 200")).split("|")
     check(any("neue Nachrichten" in l for l in lines), "'neue Nachrichten' mark shown")
-    check(any(l.startswith("- ") and l.endswith(" -") for l in lines), "day separator shown")
-    last = lines[-1]
-    check("Alice: Wer hat <Kuchen> & Kaffee mitgebracht? https://example.org/kuchen" in last,
-          f"last line: special characters and link intact ({last!r})")
-    check(not any("Nachricht 1" == l.split(": ", 1)[-1] for l in lines), "only the newest page loaded")
-    # more unread (46) than loaded: the mark on top, the view there, a note
-    rc, b = await cl.cmd("BUSY Kaffeeklatsch")
-    check("Weitere ungelesene" in b, f"note: more unread messages than loaded ({b!r})")
-    rc, b = await cl.cmd("SCROLLPOS Kaffeeklatsch")
-    v, up, pg = (float(x) for x in b.split())
-    check(v < 60, f"view at the 'neue Nachrichten' mark at the top ({b})")
-
-    async def read():
-        rc, n = await cl.cmd("UNREAD Kaffeeklatsch")
-        return n == "0"
-    check(await cl.until(read, 60), "room marked as read (unread 0)")
-    shot("04-chat")
-
-    # writing: through the input and the send button, Markdown as HTML
-    rc, _ = await cl.cmd("SAY Kaffeeklatsch|Ich! Mit **Sahne** und _Liebe_ 🍰")
-    check(rc == 0, "typed and sent")
-    ok = await p.wait_message(room, me.user_id, "Ich! Mit **Sahne** und _Liebe_ 🍰", 60)
-    check(ok, "peer got our message")
-    ev = next((e for e in reversed(p.events) if e.sender == me.user_id), None)
-    check(ev is not None and "<strong>Sahne</strong>" in (ev.formatted_body or ""),
-          f"sent with HTML formatting ({getattr(ev, 'formatted_body', None)!r})")
-
-    async def own_line():
-        rc, t = await cl.cmd("LASTLINE Kaffeeklatsch")
-        return t if "Sahne" in t else None
-    t = await cl.until(own_line, 60)
-    check(t and t.endswith("Ich! Mit Sahne und Liebe 🍰"), f"own message shown, formatted ({t!r})")
-    rc, t = await cl.cmd("INPUT Kaffeeklatsch")
-    check(t == "", "input empty after sending")
-
-    # a message from the peer arrives live and the view follows it
+    check("Wer hat <Kuchen> & Kaffee mitgebracht? " in lines[-1] and "https://example.org/kuchen" in lines[-1],
+          f"last line: special characters and link intact ({lines[-1]!r})")
+    b = await val("BUSY Kaffeeklatsch")
+    check("ungelesene" in b, f"note: more unread messages than loaded ({b!r})")
+    b = await val("SCROLLPOS Kaffeeklatsch")
+    check(geometry(b)[0] < 60, f"view at the mark at the top ({b})")
+    check(await when("UNREAD Kaffeeklatsch", lambda r: r == "0"), "room marked as read")
+    await cl.shot("o04-chat")
+    await cl.rexx("SAY Kaffeeklatsch Ich! Mit **Sahne** und _Liebe_ 🍰")
+    check(await p.wait_message(room, me.user_id, "Ich! Mit **Sahne** und _Liebe_ 🍰", 60), "peer got our message")
+    v = await when("LASTLINE Kaffeeklatsch", lambda r: "Sahne" in r)
+    check(v and "^bSahne^n" in v and "🍰" in v, f"own message shown, formatted ({v!r})")
     await p.send(room, "Lecker!")
-
-    async def live():
-        rc, t = await cl.cmd("LASTLINE Kaffeeklatsch")
-        return t if t.endswith("Alice: Lecker!") else None
-    check(await cl.until(live, 60), "live message shown")
+    check(await when("LASTLINE Kaffeeklatsch", lambda r: "Lecker!" in r), "live message shown")
     await asyncio.sleep(0.5)
-    rc, b = await cl.cmd("ATBOTTOM Kaffeeklatsch")
-    check(b == "1", "view follows the new message")
-
-    # older messages, up to the start of the chat; scrolled to the top first,
-    # as a user would: what was on screen stays there
-    await cl.cmd("SCROLLTOP Kaffeeklatsch")
+    check(await val("ATBOTTOM Kaffeeklatsch") == "1", "view follows the new message")
+    await cl.rexx("SCROLLTOP Kaffeeklatsch")
     await asyncio.sleep(0.3)
+    await p.send(room, "Noch was da?")
+    await when("LASTLINE Kaffeeklatsch", lambda r: "Noch was" in r)
+    b = await val("SCROLLPOS Kaffeeklatsch")
+    check(geometry(b)[0] < 5, f"scrolled up: a new message does not move the view ({b})")
     for _ in range(4):
-        rc, _ = await cl.cmd("OLDER Kaffeeklatsch")
-        if rc:
+        rc, _r = await cl.rexx("OLDER Kaffeeklatsch")
+        if rc != "0":
             break
-        await cl.until(loaded, 60)
-    rc, t = await cl.cmd("TEXTS 200 Kaffeeklatsch")
-    lines = t.split("\n")
-    check(any(l.endswith("Alice: Nachricht 1") for l in lines), "older pages loaded down to message 1")
-    nums = [int(l.rsplit(" ", 1)[1]) for l in lines if "Alice: Nachricht " in l]
-    check(nums == sorted(nums) and len(nums) == 45, f"messages in order, none twice ({len(nums)})")
-    rc, b = await cl.cmd("BUSY Kaffeeklatsch")
-    check(b.split("|")[1] == "1", f"start of the chat reached ({b})")
-    rc, b = await cl.cmd("SCROLLPOS Kaffeeklatsch")
-    v, up, pg = (float(x) for x in b.split())
+        await when("BUSY Kaffeeklatsch", lambda r: r.startswith("0|"))
+    lines = (await val("TEXTS Kaffeeklatsch 200")).split("|")
+    nums = [int(l.rsplit(" ", 1)[1]) for l in lines if "Nachricht " in l and l.rsplit(" ", 1)[1].isdigit()]
+    check(nums == list(range(1, 46)), f"older pages loaded, in order, none twice ({len(nums)})")
+    check((await val("BUSY Kaffeeklatsch")).split("|")[1] == "1", "start of the chat reached")
+    b = await val("SCROLLPOS Kaffeeklatsch")
+    v, up, pg = geometry(b)
     check(v > 0 and v + pg < up - 8, f"older messages came in above, the view stayed on what it showed ({b})")
-    await cl.cmd("SCROLLTOP Kaffeeklatsch")
+
+    # ---- a click with the mouse on a link: the browser gets it
+    await p.send(dm, "Schau: https://example.org/a_b?x=1&y=2 - nett")
+    await cl.rexx("OPENCHAT Alice")
+    check(await when("LASTLINE Alice", lambda r: "nett" in r), "direct chat shows the message")
+    await when("GEOM Alice", lambda g: geometry(g)[2] >= W - 20, 10)
     await asyncio.sleep(0.5)
-    shot("05-chat-top")
+    n = len((await val("LINKS Alice")).split())
+    pos = geometry(await val(f"LINKPOS Alice {n - 1}"))
+    mouse(pos[0], pos[1])
 
-    # the direct chat in a second window
-    await p.send(dm, "Hallo! Schön, dass du da bist.")
-    rc, _ = await cl.cmd("OPENCHAT Alice")
-    check(rc == 0, "second chat window opened")
+    async def browser():
+        return os.path.exists(cl.opened) and "https://example.org/a_b?x=1&y=2" in open(cl.opened).read().split()
+    check(await cl.until(browser, 10), f"a tap on the link opens it in the browser ({pos})")
 
-    async def dm_line():
-        rc, t = await cl.cmd("LASTLINE Alice")
-        return t if "Schön" in t else None
-    check(await cl.until(dm_line, 60), "direct chat shows the message")
-    rc, wins = await cl.cmd("WINDOWS")
-    check("Kaffeeklatsch" in wins and "Alice" in wins, f"two chat windows ({wins!r})")
-    async def maximized():
-        rc, g = await cl.cmd("GEOM Alice")
-        gx = [int(x) for x in g.split()]
-        return g if gx[2] >= W - 20 else None
-    await cl.until(maximized, 10)
-    rc, g = await cl.cmd("GEOM Alice")
-    gx = [int(x) for x in g.split()]
+    # ---- small screen: windows fill it, input inside
+    g = await val("GEOM Alice")
+    gx = geometry(g)
     check(gx[2] >= W - 20 and gx[1] + gx[3] >= H - 120, f"chat window fills the small screen ({g})")
     check(gx[5] + gx[7] <= gx[3], f"input inside the window ({g})")
-    shot("06-dm")
+    check(gx[7] >= 36, f"input high enough for a finger ({gx[7]} pixels)")
+    await cl.shot("o06-dm")
+    await keyboard_part(ctx, cl, val, when)
 
-    if keyboard:
-        await keyboard_part(ctx, cl)
+    # ---- notifications: a tap opens the chat, reading takes them away
+    await cl.rexx("CLOSECHAT Alice")
+    await cl.rexx("CLOSECHAT Kaffeeklatsch")
+    await asyncio.sleep(1)
+    n0 = cl.notifications()["n"]
+    await p.send(dm, "Klingelt <b>es</b>?")
 
-    # idle: no CPU while nothing happens (no timers, no polling)
-    await asyncio.sleep(12)                    # cursor blink stops after 10 s (GTK default)
+    async def notified():
+        s = cl.notifications()
+        return s if s["n"] > n0 and s["open"] else None
+    s = await cl.until(notified, 60)
+    note = list(s["open"].values())[-1] if s else {}
+    check(note.get("title") == "Alice" and note.get("body") == "Klingelt &lt;b&gt;es&lt;/b&gt;?" and "default" in note.get("actions", []),
+          f"notification with name and text, markup escaped ({note!r})")
+    cl.tap_notification()
+    check(await when("BUSY Alice", lambda r: True, 20), "a tap on the notification opens the chat")
+
+    async def cleared():
+        return not cl.notifications()["open"]
+    check(await cl.until(cleared, 20), "read: the notification is taken away")
+
+    # ---- dialogs through their widgets and the menus
+    rc, _r = await cl.rexx("MENU - Neuer Raum")
+    check(rc == "0" and await val("WGET newroom") == "1", "menu 'Neuer Raum' opens its window")
+    await cl.rexx("WSET newroom.name Werkstatt")
+    await cl.rexx("WSET newroom.encrypted 0")
+    await cl.rexx("WCLICK newroom.go")
+    check(await when("BUSY Werkstatt", lambda r: True, 60), "room created, its window opened")
+    rc, _r = await cl.rexx("MENU - Nachrichten suchen")
+    check(rc == "0" and await val("WGET find") == "1", "menu 'Nachrichten suchen' opens the search")
+    for win, title in (("settings", "Einstellungen"), ("profile", "Eigenes Profil"), ("sessions", "Sitzungen"), ("account", "Passwort und Konto"),
+                       ("recovery", "Sicherheitsschl"), ("storepass", "Passwort für"), ("join", "Raum betreten")):
+        rc, _r = await cl.rexx(f"MENU - {title}")
+        vis = await val(f"WGET {win}")
+        if vis != "1":
+            ctx.diag(f"menu {title}: rc {rc}, window {win} {vis!r}")
+        check(vis == "1", f"menu opens the window '{win}'")
+        await cl.shot(f"o10-{win}")
+        g = geometry(await val(f"GEOM {win}"))
+        check(g[2] <= W and g[3] <= H, f"window '{win}' fits on the small screen ({g})")
+    await cl.rexx("WSET account.new eins")
+    await cl.rexx("WSET account.again zwei")
+    await cl.rexx("WCLICK account.change")
+    v = await val("WGET account.text")
+    check(v and "..." not in v, f"different passwords are refused ({v!r})")
+    # settings: a change is saved and there after a restart (checked below)
+    await cl.rexx("SETTINGS 3")
+    await cl.rexx("WSET settings.24h 0")
+    await cl.rexx("WCLICK settings.save")
+    v = await val("LASTLINE Alice")
+    check(("AM" in v or "PM" in v), f"12-hour clock switched on in the settings ({v!r})")
+
+    # ---- a second start: no second program, the window comes to the front
+    q = subprocess.run([cl.bin], env=dict(cl.env, LANG="de_DE.UTF-8", AMATRIX_TEST=""), timeout=20, capture_output=True)
+    check(q.returncode == 0 and cl.running(), "started twice: the second one ends at once, the first runs on")
+
+    # ---- idle: no CPU while nothing happens (no timers, no polling)
+    await asyncio.sleep(12)                            # the cursor blinks for 10 s (GTK default)
     t0 = cl.cpu_ticks()
     await asyncio.sleep(20)
     used = cl.cpu_ticks() - t0
     check(used <= 3, f"idle for 20 s: {used * 10} ms CPU")
 
-    # restart: logs in again by itself with the saved session
+    # ---- restart: online by itself, everything there, settings kept
     cl.stop()
     cl.start()
-    st = await cl.until(lambda: _online(cl), 120)
+    st = await online()
     check(st, f"after a restart online again without the password ({st})")
-    async def rooms_back():
-        rc, v = await cl.cmd("ROOMS")
-        return v if "Kaffeeklatsch" in v and "Alice" in v else None
-    v = await cl.until(rooms_back, 60)
+    v = await when("ROOMS", lambda r: "Kaffeeklatsch" in r and "Alice" in r)
     check(v, f"room list back after the restart ({v!r})")
-    rc, wins = await cl.cmd("WINDOWS")
-    check("Anmelden" not in wins, "no login window after the restart")
-    await p.close()
+    check("Anmelden" not in await val("WINDOWS"), "no login window after the restart")
+    await cl.rexx("OPENCHAT Alice")
+    v = await when("LASTLINE Alice", lambda r: "Klingelt" in r)
+    check(v and ("AM" in v or "PM" in v), f"the changed setting is still there ({v!r})")
+
+    # ---- log out: back to the login window, nothing of the account left
+    await cl.rexx("ANSWER 1")
+    await cl.rexx("MENU - Abmelden")
+    check(await when("WGET login", lambda r: r == "1", 60), "logged out: the login window is back")
+    v = await val("STATUS")
+    check("rooms=0" in v, f"no rooms left in the list ({v!r})")
 
 
-async def keyboard_part(ctx, cl):
+async def keyboard_part(ctx, cl, val, when):
     """a keyboard docked at the bottom that shrinks the work area (as onboard
-    with "Andocken" + "Arbeitsbereich verkleinern"): the input stays visible"""
+    with "Andocken" + "Arbeitsbereich verkleinern"): inputs stay visible"""
     check = ctx.check
-    env = dict(os.environ, DISPLAY=DISPLAY)
-    kb = subprocess.Popen(["python3.12", os.path.join(HERE, "fake_keyboard.py"), "420"], env=env,
+    kb = subprocess.Popen([GI_PY, os.path.join(HERE, "fake_keyboard.py"), "420"], env=cl.env,
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def workarea():
+        out = subprocess.run(["xprop", "-display", DISPLAY, "-root", "_NET_WORKAREA"], capture_output=True, text=True).stdout
+        try:
+            return [int(x) for x in out.split("=")[1].split(",")[:4]]
+        except (IndexError, ValueError):
+            return [0, 0, W, H]
     await asyncio.sleep(4)
-    out = subprocess.run(["xprop", "-display", DISPLAY, "-root", "_NET_WORKAREA"], capture_output=True, text=True).stdout
-    try:
-        area = [int(x) for x in out.split("=")[1].split(",")[:4]]
-    except Exception:
-        area = [0, 0, W, H]
+    area = workarea()
     check(area[3] < H, f"keyboard docked, work area shrunk ({area})")
+    edge = area[1] + area[3]
     for name in ("Alice", "Kaffeeklatsch"):
-        rc, g = await cl.cmd(f"GEOM {name}")
-        gx = [int(x) for x in g.split()]
-        bottom = gx[1] + gx[5] + gx[7]           # the input's bottom edge on screen (client area)
-        check(bottom <= area[1] + area[3], f"{name}: input above the keyboard (input ends at {bottom}, "
-                                           f"keyboard starts at {area[1] + area[3]})")
-    rc, b = await cl.cmd("ATBOTTOM Alice")
-    check(b == "1", "the newest message still in view above the keyboard")
-    shot("07-keyboard")
+        gx = geometry(await val(f"GEOM {name}"))
+        bottom = gx[1] + gx[5] + gx[7]                 # the input's lower edge on screen
+        check(bottom <= edge, f"{name}: input above the keyboard (ends at {bottom}, keyboard starts at {edge})")
+    check(await val("ATBOTTOM Alice") == "1", "the newest message still in view above the keyboard")
+    await cl.shot("o07-keyboard")
+    for menu, win, fields in (("Neuer Chat", "newchat", ("newchat.user", "newchat.go")),
+                              ("Umfrage", "poll", ("poll.answer6", "poll.send")),
+                              ("Passwort und Konto", "account", ("account.again",)),
+                              ("Nachrichten suchen", "find", ("find.term",))):
+        await cl.rexx(f"MENU {'Alice' if win == 'poll' else '-'} {menu}")
+        await asyncio.sleep(1)
+        for f in fields:
+            g = await val(f"GEOM {f}")
+            gx = geometry(g) if len(g.split()) == 8 else [0, 9999, 0, 0, 0, 0, 0, 0]
+            check(gx[1] + gx[5] + gx[7] <= edge, f"window {win}: {f} above the keyboard ({g})")
+        await cl.shot(f"o07-keyboard-{win}")
+        subprocess.run(["xdotool", "key", "Escape"], env=cl.env)
+        await asyncio.sleep(0.5)
+        check(await val(f"WGET {win}") == "0", f"Escape closes the window {win}")
     kb.terminate()
     await asyncio.sleep(2)
-    rc, g = await cl.cmd("GEOM Alice")
-    gx = [int(x) for x in g.split()]
-    check(gx[1] + gx[3] >= H - 120, f"keyboard gone: window full height again ({g})")
+    gx = geometry(await val("GEOM Alice"))
+    check(gx[1] + gx[3] >= H - 120, f"keyboard gone: window full height again ({gx})")
 
 
-async def _online(cl):
-    rc, s = await cl.cmd("STATUS")
-    return s if s.startswith("Online") else None
-
-
-async def _login_failed(cl):
-    rc, s = await cl.cmd("LOGINTEXT")
-    vis, _, text = s.partition("|")
-    return text if vis == "1" and text else None
+async def run_part(part, a, binary, shots, log):
+    """one part with its own server, account and program; returns the results"""
+    import run_gui
+    from peerlib import Context
+    run_gui.SHOTS = shots
+    run_gui.asyncio = ShortSleeps(2.5 if a.target == "native" else 5)
+    home = tempfile.mkdtemp(prefix="amx-gtk-")
+    with TestServer() as srv:
+        me, other, bob = srv.register("tablet", suffix="\u00e4"), srv.register("peer"), srv.register("bob")
+        cl = GtkClient(home, log, srv, binary, shots)
+        ctx = Context(srv.http_url, other, me, home, log)
+        ctx.bob, ctx.scale = bob, 1
+        try:
+            if part == "shared":
+                cl.start("--server", srv.https_url, "--user", me.localpart, "--password", me.password)
+                await asyncio.wait_for(run_gui.scenario(ctx, cl, srv, me), 3000)
+            else:
+                cl.start()
+                await asyncio.wait_for(own_scenario(ctx, cl, srv, me), 1500)
+        except Exception as e:                         # noqa: BLE001 (a test runner)
+            import traceback
+            ctx.check(False, f"{part}: scenario crashed: {e!r}")
+            log("# " + traceback.format_exc().replace("\n", "\n# "))
+        finally:
+            await ctx.close()
+            cl.stop()
+            ctx.check(all(c in (0, -signal.SIGTERM) for c in cl.exits), f"{part}: the client never crashed (exit codes {cl.exits})")
+            san, crit = cl.problems()
+            ctx.check(not san, f"{part}: no sanitizer report ({san[:3]})")
+            ctx.check(not crit, f"{part}: no GTK warnings or criticals ({len(crit)}: {crit[:3]})")
+            shutil.copy(cl.outfile, os.path.join(shots, f"client-{part}.txt"))
+            cl.close()
+    if a.keep:
+        print("kept", home)
+    else:
+        shutil.rmtree(home, ignore_errors=True)
+    return ctx.results
 
 
 async def main():
@@ -328,19 +327,19 @@ async def main():
         logging.getLogger(n).setLevel(logging.ERROR)
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("-v", "--verbose", action="store_true")
-    ap.add_argument("--keyboard", action="store_true", help="also test with a docked on-screen keyboard")
+    ap.add_argument("--part", choices=["shared", "own"])
     ap.add_argument("--target", default="native", choices=["native", "asan"])
+    ap.add_argument("--keep", action="store_true", help="keep the client's home directory")
     a = ap.parse_args()
-    global BIN
-    BIN = os.path.join(TOP, "build", a.target, "gtk", "amatrix-gtk")
+    out = os.path.join(TOP, "build", a.target)
     r = subprocess.run(["make", "-j2", f"TARGET={a.target}", "gtk"], cwd=TOP, capture_output=True, text=True)
     if r.returncode:
         print(r.stdout[-3000:], r.stderr[-3000:])
         return 2
-    os.makedirs(SHOTS, exist_ok=True)
-    for f in os.listdir(SHOTS):
-        os.remove(os.path.join(SHOTS, f))
-    logpath = os.path.join(TOP, "build", "native", "gtk-test.log")
+    shots = os.path.join(out, "gtk-shots")
+    shutil.rmtree(shots, ignore_errors=True)
+    os.makedirs(shots)
+    logpath = os.path.join(out, "gtk-test.log")
     logf = open(logpath, "w", encoding="utf-8")
 
     def log(line):
@@ -352,43 +351,19 @@ async def main():
     xvfb = subprocess.Popen(["Xvfb", DISPLAY, "-screen", "0", f"{W}x{H}x24", "-nolisten", "tcp"],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1.5)
-    wm = subprocess.Popen(["xfwm4", "--compositor=off"], env=dict(os.environ, DISPLAY=DISPLAY),
+    wm = subprocess.Popen(["dbus-run-session", "xfwm4", "--compositor=off"], env=dict(os.environ, DISPLAY=DISPLAY),
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1.5)
-    home = tempfile.mkdtemp(prefix="amx-gtk-")
-    from peerlib import Context
+    res, t0 = [], time.time()
     try:
-        with TestServer() as srv:
-            me, other = srv.register("tablet"), srv.register("peer")
-            cl = Client(home, log, srv)
-            cl.start()
-            ctx = Context(srv.http_url, other, me, home, log)
-            try:
-                await asyncio.wait_for(scenario(ctx, cl, srv, me, a.keyboard), 900)
-            except Exception as e:
-                import traceback
-                ctx.check(False, f"scenario crashed: {e!r}")
-                log("# " + traceback.format_exc().replace("\n", "\n# "))
-            finally:
-                await ctx.close()
-                if cl.proc and cl.proc.poll() not in (None, 0, -signal.SIGTERM):
-                    ctx.check(False, f"client exited with {cl.proc.returncode}")
-                cl.stop()
-                out = open(os.path.join(home, "client-out.txt"), errors="replace").read()
-                san = [l for l in out.splitlines() if ("AddressSanitizer" in l or "runtime error" in l) and "third_party/libolm" not in l]
-                ctx.check(not san, f"no sanitizer report ({san[:3]})")
-                crit = [l for l in out.splitlines() if "CRITICAL" in l]
-                ctx.check(not crit, f"no GTK criticals ({crit[:3]})")
+        for part in ([a.part] if a.part else ["shared", "own"]):
+            res += await run_part(part, a, os.path.join(out, "gtk", "amatrix-gtk"), shots, log)
     finally:
         wm.terminate()
         xvfb.terminate()
-    res = ctx.results
     bad = [n for ok, n in res if not ok]
-    print(f"{len(res) - len(bad)}/{len(res)} checks passed; log {logpath}, screenshots {SHOTS}")
-    for n in bad:
-        print(f"  FAIL: {n}")
-    shutil.rmtree(home, ignore_errors=True)
-    return 0 if not bad else 1
+    print(f"GTK test: {len(res) - len(bad)}/{len(res)} checks ok in {time.time() - t0:.0f}s; log {logpath}, screenshots {shots}")
+    return 1 if bad else 0
 
 
 if __name__ == "__main__":

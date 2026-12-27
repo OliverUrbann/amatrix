@@ -7,7 +7,7 @@ name: linux-gtk
 on:
   push:
     branches: [linux-gtk, main]
-    paths: [gui-gtk/**, gui/richtext.*, gui/markdown.*, core/**, catalogs/**, tools/gtk_strings.py, tests/gtk/smoke.py, Makefile, .github/workflows/linux-gtk.yml]
+    paths: [gui-gtk/**, gui/**, core/**, catalogs/**, tools/gtk_*.py, tools/amiga-package/icon_art.py, tests/gtk/smoke.py, Makefile, .github/workflows/linux-gtk.yml]
   workflow_dispatch:
 
 concurrency:
@@ -36,7 +36,7 @@ jobs:
           short=$(git rev-parse --short HEAD)
           built=$(cat dist/amatrix-gtk/BUILT-ON)
           {
-            echo "**Unfinished development build** of the Linux GUI (GTK 3) of Amatrix, built automatically from the \`linux-gtk\` branch. This is not a release: features are missing and bugs are to be expected."
+            echo "**Unfinished development build** of the Linux GUI (GTK 3) of Amatrix, built automatically from the \`linux-gtk\` branch. It has the features of the Amiga version, but it is young and not a release: expect bugs."
             echo
             echo "- Commit: $short, built $(date -u '+%Y-%m-%d %H:%M UTC')"
             echo "- Built on: $built (musl)"
@@ -45,8 +45,10 @@ jobs:
             echo '```'
             echo 'wget https://github.com/${{ github.repository }}/releases/download/gtk-nightly/amatrix-gtk-alpine-aarch64.tar.gz{,.sha256}'
             echo 'sha256sum -c amatrix-gtk-alpine-aarch64.tar.gz.sha256 && tar xzf amatrix-gtk-alpine-aarch64.tar.gz'
-            echo './amatrix-gtk/amatrix-gtk'
+            echo './amatrix-gtk/install.sh    # to ~/.local with a menu entry; or start ./amatrix-gtk/amatrix-gtk'
             echo '```'
+            echo
+            echo "Needs \`gtk+3.0\`, \`openssl\` and for emoji \`font-noto-emoji\` (apk add)."
             echo
             echo "The Amiga versions (AmigaOS 3, AmigaOS 4, MorphOS) are on Aminet (comm/misc)."
           } > notes.md

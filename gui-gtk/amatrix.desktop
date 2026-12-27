@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Amatrix
+GenericName=Matrix client
+GenericName[de]=Matrix-Client
+Comment=Chat with end-to-end encryption
+Comment[de]=Chatten mit Ende-zu-Ende-Verschlüsselung
+Exec=amatrix-gtk
+Icon=amatrix
+Terminal=false
+Categories=Network;InstantMessaging;Chat;
+Keywords=Matrix;Chat;Messenger;
+StartupWMClass=amatrix-gtk
