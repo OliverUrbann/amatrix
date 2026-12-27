@@ -13,7 +13,7 @@ mkdir -p "$HOME"
 xvfb-run -a -s "-screen 0 800x1280x24" python3 tests/gtk/smoke.py build/native/gtk/amatrix-gtk
 arch=$(uname -m)
 rm -rf dist && mkdir -p dist/amatrix-gtk
-cp build/native/gtk/amatrix-gtk build/native/gtk/amatrix.png gui-gtk/amatrix.desktop gui-gtk/install.sh gui-gtk/README.md dist/amatrix-gtk/
+cp build/native/gtk/amatrix-gtk build/native/gtk/amatrix-*.png gui-gtk/amatrix.desktop gui-gtk/install.sh gui-gtk/README.md dist/amatrix-gtk/
 font=$(apk info -L font-noto-emoji | grep NotoColorEmoji.ttf)
 cp "/$font" gui-gtk/NotoColorEmoji-LICENSE.txt dist/amatrix-gtk/
 echo "Alpine $(cat /etc/alpine-release) $arch" > dist/amatrix-gtk/BUILT-ON
@@ -26,5 +26,5 @@ apk del font-noto-emoji
 rm -f "$AMATRIX_TEST"
 xvfb-run -a -s "-screen 0 800x1280x24" python3 tests/gtk/smoke.py /tmp/amx-inst/.local/bin/amatrix-gtk --emoji
 # only these files go in (no config, no store, no keys)
-test "$(tar tzf "$out" | LC_ALL=C sort | tr '\n' ' ')" = "amatrix-gtk/ amatrix-gtk/BUILT-ON amatrix-gtk/NotoColorEmoji-LICENSE.txt amatrix-gtk/NotoColorEmoji.ttf amatrix-gtk/README.md amatrix-gtk/amatrix-gtk amatrix-gtk/amatrix.desktop amatrix-gtk/amatrix.png amatrix-gtk/install.sh "
+test "$(tar tzf "$out" | LC_ALL=C sort | tr '\n' ' ')" = "amatrix-gtk/ amatrix-gtk/BUILT-ON amatrix-gtk/NotoColorEmoji-LICENSE.txt amatrix-gtk/NotoColorEmoji.ttf amatrix-gtk/README.md amatrix-gtk/amatrix-128.png amatrix-gtk/amatrix-256.png amatrix-gtk/amatrix-48.png amatrix-gtk/amatrix-gtk amatrix-gtk/amatrix.desktop amatrix-gtk/install.sh "
 (cd dist && sha256sum "$(basename "$out")" > "$(basename "$out").sha256" && cat ./*.sha256)

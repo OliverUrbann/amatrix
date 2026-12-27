@@ -191,6 +191,7 @@ GtkWidget *make_popup(const int *ids, ChatWin *w, GtkWidget *parent);
 void update_menus(void);
 extern char *pending_password;
 extern int first_sync_done;
+extern char *dir_config;
 
 /* ---- chat.c */
 ChatWin *chat_by_room(const char *id);
@@ -293,7 +294,7 @@ int notify_here(void);
 int open_link(const char *url, GtkWidget *parent, int quiet);
 int open_path(const char *path, GtkWidget *parent);
 void clip_write(const char *text);
-cairo_surface_t *own_icon(const char *name, int size, int scale, unsigned ink);      /* icons.c */
+#include "icons.h"
 GtkWidget *icon_button(const char *art, const char *tip);
 void emoji_font(void);
 #define EMOJI_FACE "Noto Color Emoji, emoji"           /* for pango markup */
@@ -301,6 +302,10 @@ void emoji_check(GString *o);                         /* for the test */
 void hold_for_names(GtkWidget *box);
 const char *name_shown(void);
 GdkPixbuf *app_icon(int size, int unread);
+void set_app_icon(GtkWidget *win, int unread);
+void place_window(GtkWidget *win, const char *key, int keep);
+void places_now(void);
+void places_forget(void);
 GdkPixbuf *argb_pixbuf(const unsigned long *px, int w, int h);
 GdkPixbuf *placeholder(const char *id, const char *name, int size);
 int look_program(char **path);                     /* the desktop's appearance settings */

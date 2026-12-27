@@ -60,7 +60,8 @@ The builds for Alpine come from GitHub Actions (`.github/workflows/linux-gtk.yml
 
 ## Using
 
-Settings are kept in `~/.config/amatrix/Amatrix.prefs`, keys and session in
+Settings are kept in `~/.config/amatrix/Amatrix.prefs`, the windows' places in `windows`
+beside it, keys and session in
 `~/.local/share/amatrix/Amatrix-<hash>/` (the same layout as on the Amiga). The
 language follows `LANG` (the Amiga catalogs: de, en, es, fr, it, nl, sv).
 Started a second time, it brings the running program's window to the front.

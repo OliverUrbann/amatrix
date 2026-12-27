@@ -396,6 +396,35 @@ async def own_scenario(ctx, cl, srv, me):
     v = await val("LASTLINE Alice")
     check(("AM" in v or "PM" in v), f"12-hour clock switched on in the settings ({v!r})")
 
+    # ---- windows come back where they were: a chat after closing, all after a restart (checked below)
+    def place(title, x, y, w, h):
+        for n, i in bar().items():
+            if n.startswith(title):
+                subprocess.run(["wmctrl", "-i", "-r", i, "-b", "remove,maximized_vert,maximized_horz"], env=cl.env)
+                time.sleep(0.4)
+                subprocess.run(["xdotool", "windowsize", "--sync", i, str(w), str(h), "windowmove", "--sync", i, str(x), str(y)],
+                               env=cl.env, timeout=10)
+
+    async def where(name):
+        return geometry(await val(f"GEOM {name}"))[:4]
+    for n in ("find", "settings", "profile", "sessions", "account", "recovery", "storepass", "join"):
+        await cl.rexx(f"WCLOSE {n}")
+    await cl.rexx("OPENCHAT Alice")
+    await cl.rexx("OPENCHAT Kaffeeklatsch")
+    await asyncio.sleep(0.6)
+    place("Alice", 120, 300, 430, 520)
+    await asyncio.sleep(0.5)                           # (closed before it has settled for long)
+    g1 = await where("Alice")
+    check(g1[2:] == [430, 520] and g1[1] > 200, f"chat window moved and made smaller ({g1})")
+    await cl.rexx("CLOSECHAT Alice")
+    await cl.rexx("OPENCHAT Alice")
+    await asyncio.sleep(1.2)
+    g2 = await where("Alice")
+    check(g1 == g2, f"closed and opened again: same place and size ({g2})")
+    place("Amatrix", 40, 150, 360, 700)
+    await asyncio.sleep(1.2)
+    gm, gk = await where("main"), await where("Kaffeeklatsch")
+
     # ---- a second start: no second program, the window comes to the front
     q = subprocess.run([cl.bin], env=dict(cl.env, LANG="de_DE.UTF-8", AMATRIX_TEST=""), timeout=20, capture_output=True)
     check(q.returncode == 0 and cl.running(), "started twice: the second one ends at once, the first runs on")
@@ -418,6 +447,15 @@ async def own_scenario(ctx, cl, srv, me):
     await cl.rexx("OPENCHAT Alice")
     v = await when("LASTLINE Alice", lambda r: "Bist du da?" in r)
     check(v and ("AM" in v or "PM" in v), f"the changed setting is still there ({v!r})")
+    await asyncio.sleep(1)
+    v = await where("main")
+    check(v == gm, f"after the restart the room list is where it was ({gm} -> {v})")
+    v = await where("Alice")
+    check(v == g1, f"and so is the chat ({g1} -> {v})")
+    await cl.rexx("OPENCHAT Kaffeeklatsch")
+    await asyncio.sleep(1)
+    v = await where("Kaffeeklatsch")
+    check(v == gk, f"a maximized one is maximized again ({gk} -> {v})")
 
     # ---- log out: back to the login window, nothing of the account left
     await cl.rexx("ANSWER 1")
@@ -425,6 +463,8 @@ async def own_scenario(ctx, cl, srv, me):
     check(await when("WGET login", lambda r: r == "1", 60), "logged out: the login window is back")
     v = await val("STATUS")
     check("rooms=0" in v, f"no rooms left in the list ({v!r})")
+    kept = open(os.path.join(cl.extra, "windows")).read().split()
+    check("main" in kept and not any(k.startswith("!") for k in kept), "and none in the file with the windows' places")
 
 
 async def keyboard_part(ctx, cl, val, when):

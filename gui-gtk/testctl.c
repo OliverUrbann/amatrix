@@ -266,7 +266,7 @@ enum { C_WINDOWS, C_SETTINGS, C_FOCUS, C_LISTBOX, C_OPENCHAT, C_SAY, C_ACCEPT, C
        C_UNLOCK, C_CHATSTATUS, C_CLOSECHAT, C_STOREPASS, C_FIRSTLINE, C_QUIT, C_HIDE,
        /* only here */
        C_LOGIN, C_WGET, C_WSET, C_WCLICK, C_WSEL, C_WLIST, C_MENU, C_ANSWER, C_GEOM, C_SCROLLPOS, C_SCROLLTOP, C_LINKPOS,
-       C_ROWPOS, C_ALIVE, C_BUSY, C_TRAY, C_EMOJI, C_ICONTHEME, C_NAMESHOWN };
+       C_ROWPOS, C_ALIVE, C_BUSY, C_TRAY, C_EMOJI, C_ICONTHEME, C_NAMESHOWN, C_WCLOSE };
 static const struct { const char *name, *args; int id; } cmds[] = {
     { "WINDOWS", "", C_WINDOWS }, { "SETTINGS", "PAGE/N", C_SETTINGS }, { "FOCUS", "WHAT/A", C_FOCUS },
     { "ROOMLISTBOX", "", C_LISTBOX }, { "OPENCHAT", "ROOM/F", C_OPENCHAT }, { "SAY", "ROOM/A,TEXT/A/F", C_SAY },
@@ -305,7 +305,7 @@ static const struct { const char *name, *args; int id; } cmds[] = {
     { "WCLICK", "NAME/A", C_WCLICK }, { "WSEL", "NAME/A,N/N/A", C_WSEL }, { "WLIST", "NAME/A", C_WLIST },
     { "MENU", "ROOM/A,ITEM/A/F", C_MENU }, { "ANSWER", "N/N/A", C_ANSWER }, { "GEOM", "WHAT/F", C_GEOM },
     { "SCROLLPOS", "ROOM/F", C_SCROLLPOS }, { "SCROLLTOP", "ROOM/F", C_SCROLLTOP }, { "LINKPOS", "ROOM/A,N/N/A", C_LINKPOS },
-    { "ROWPOS", "ROOM/A,TEXT/F", C_ROWPOS }, { "ALIVE", "", C_ALIVE }, { "TRAY", "", C_TRAY }, { "EMOJI", "", C_EMOJI }, { "ICONTHEME", "NAME/A", C_ICONTHEME }, { "NAMESHOWN", "", C_NAMESHOWN }, { "BUSY", "ROOM/F", C_BUSY },
+    { "ROWPOS", "ROOM/A,TEXT/F", C_ROWPOS }, { "ALIVE", "", C_ALIVE }, { "TRAY", "", C_TRAY }, { "WCLOSE", "NAME/A", C_WCLOSE }, { "EMOJI", "", C_EMOJI }, { "ICONTHEME", "NAME/A", C_ICONTHEME }, { "NAMESHOWN", "", C_NAMESHOWN }, { "BUSY", "ROOM/F", C_BUSY },
 };
 
 static int run(int id, char **a, GString *o)
@@ -337,6 +337,7 @@ static int run(int id, char **a, GString *o)
 
     switch (id) {
     case C_ALIVE: break;
+    case C_WCLOSE: if (!wid(a0) || !GTK_IS_WINDOW(wid(a0))) return 5; gtk_window_close(GTK_WINDOW(wid(a0))); break;
     case C_EMOJI: emoji_check(o); break;
     case C_ICONTHEME: g_object_set(gtk_settings_get_default(), "gtk-icon-theme-name", a0, NULL); break;
     case C_NAMESHOWN: g_string_append(o, name_shown()); break;

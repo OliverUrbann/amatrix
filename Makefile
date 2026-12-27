@@ -179,21 +179,25 @@ $(B)/gui/muicheck: gui/muicheck.c gui/mui_util.c gui/mui_util.h $(MUI_INC)/libra
 # ---------------------------------------------------------------- GTK client
 # (Linux, TARGET=native: make TARGET=native gtk -> build/native/gtk/amatrix-gtk)
 GTK_MOD  := amatrix-gtk chat dialogs desktop icons testctl
-GTK_OBJ  := $(GTK_MOD:%=$(B)/gtk/%.o) $(B)/gtk/richtext.o $(B)/gtk/markdown.o $(B)/gtk/strings.o $(B)/gtk/art.o
+GTK_OBJ  := $(GTK_MOD:%=$(B)/gtk/%.o) $(B)/gtk/richtext.o $(B)/gtk/markdown.o $(B)/gtk/strings.o
 GTK_VER  := $(shell sed -n 's/.*$$VER: Amatrix \([0-9.]*\).*/\1/p' gui/amatrix.c)
 GTK_CFLAGS = $(CFLAGS) $$(pkg-config --cflags gtk+-3.0 gio-unix-2.0 fontconfig) -Icore/include -Igui -I$(CJSON) -DAMX_GTK_VERSION='"$(GTK_VER) (GTK)"'
 PREFIX  ?= /usr/local
-gtk: $(B)/gtk/amatrix-gtk
+gtk: $(B)/gtk/amatrix-gtk gtk-icons
 
 $(B)/gtk/strings.c: catalogs/amatrix.cd $(wildcard catalogs/*.ct) tools/gtk_strings.py tools/catalog.py
 	@mkdir -p $(dir $@)
 	python3 tools/gtk_strings.py catalogs/amatrix.cd catalogs $@
 
-$(B)/gtk/art.c: tools/gtk_art.py tools/amiga-package/icon_art.py
+# the program's icon, drawn by icons.c
+GTK_ICONS := $(foreach n,48 128 256,$(B)/gtk/amatrix-$(n).png)
+$(B)/gtk/mkicon: gui-gtk/mkicon.c gui-gtk/icons.c gui-gtk/icons.h
 	@mkdir -p $(dir $@)
-	python3 tools/gtk_art.py $(dir $@)
+	$(CC) $(CFLAGS) $$(pkg-config --cflags cairo glib-2.0) gui-gtk/mkicon.c gui-gtk/icons.c $$(pkg-config --libs cairo glib-2.0) -lm -o $@
+$(GTK_ICONS): $(B)/gtk/amatrix-%.png: $(B)/gtk/mkicon
+	$< $* $@
 
-$(B)/gtk/%.o: gui-gtk/%.c gui-gtk/app.h gui/amatrix_strings.h core/include/amatrix.h core/include/amatrix_async.h
+$(B)/gtk/%.o: gui-gtk/%.c gui-gtk/app.h gui-gtk/icons.h gui/amatrix_strings.h core/include/amatrix.h core/include/amatrix_async.h
 	@mkdir -p $(dir $@)
 	$(CC) $(GTK_CFLAGS) -c $< -o $@
 
@@ -201,13 +205,15 @@ $(B)/gtk/richtext.o $(B)/gtk/markdown.o: $(B)/gtk/%.o: gui/%.c gui/%.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -Igui -c $< -o $@
 
-$(B)/gtk/strings.o $(B)/gtk/art.o: %.o: %.c
+$(B)/gtk/strings.o: %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(B)/gtk/amatrix-gtk: $(GTK_OBJ) $(B)/libamatrix.a $(B)/libolm.a
 	$(CC) $(CFLAGS) $(GTK_OBJ) $(B)/libamatrix.a $(B)/libolm.a $$(pkg-config --libs gtk+-3.0 gio-unix-2.0 fontconfig) $(LIBS) -lm -o $@
 
+gtk-icons: $(GTK_ICONS)
+
 install-gtk: gtk
 	install -Dm755 $(B)/gtk/amatrix-gtk $(DESTDIR)$(PREFIX)/bin/amatrix-gtk
 	install -Dm644 gui-gtk/amatrix.desktop $(DESTDIR)$(PREFIX)/share/applications/amatrix.desktop
-	install -Dm644 $(B)/gtk/amatrix.png $(DESTDIR)$(PREFIX)/share/icons/hicolor/96x96/apps/amatrix.png
+	for n in 48 128 256; do install -Dm644 $(B)/gtk/amatrix-$$n.png $(DESTDIR)$(PREFIX)/share/icons/hicolor/$${n}x$$n/apps/amatrix.png; done

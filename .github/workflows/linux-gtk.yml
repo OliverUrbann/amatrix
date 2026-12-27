@@ -7,7 +7,7 @@ name: linux-gtk
 on:
   push:
     branches: [linux-gtk, main]
-    paths: [gui-gtk/**, gui/**, core/**, catalogs/**, tools/gtk_*.py, tools/amiga-package/icon_art.py, tests/gtk/smoke.py, Makefile, .github/workflows/linux-gtk.yml]
+    paths: [gui-gtk/**, gui/**, core/**, catalogs/**, tools/gtk_*.py, tests/gtk/smoke.py, Makefile, .github/workflows/linux-gtk.yml]
   workflow_dispatch:
 
 concurrency:

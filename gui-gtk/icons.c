@@ -1,8 +1,12 @@
 /* icons.c - our own pictures for the buttons: the motifs and colours of the
  * Amiga client's tool bar, but drawn as shapes, so they are smooth in any
- * size and all of one kind.  Drawn on a field of 32 x 32.
+ * size and all of one kind.  Drawn on a field of 32 x 32.  Also the program's
+ * icon: the Amiga icon's two speech bubbles with [m].
  */
-#include "app.h"
+#include <cairo.h>
+#include <glib.h>
+#include <string.h>
+#include "icons.h"
 #include <math.h>
 
 #define INK   0x2b2b2b
@@ -185,5 +189,63 @@ cairo_surface_t *own_icon(const char *name, int size, int scale, unsigned ink)
     draw(c, name, ink);
     cairo_destroy(c);
     cairo_surface_set_device_scale(s, scale, scale);
+    return s;
+}
+
+static void bubble(cairo_t *c, double x, double y, double w, double h, double r, double t1, double t2, double tx, double ty)
+{
+    cairo_new_path(c);                                /* the tail: from t1 to t2 on the lower edge, tip at tx, ty */
+    cairo_arc(c, x + w - r, y + r, r, -G_PI / 2, 0);
+    cairo_arc(c, x + w - r, y + h - r, r, 0, G_PI / 2);
+    cairo_line_to(c, t2, y + h);
+    cairo_line_to(c, tx, ty);
+    cairo_line_to(c, t1, y + h);
+    cairo_arc(c, x + r, y + h - r, r, G_PI / 2, G_PI);
+    cairo_arc(c, x + r, y + r, r, G_PI, 1.5 * G_PI);
+    cairo_close_path(c);
+}
+
+/* unread: with a red dot */
+cairo_surface_t *program_icon(int size, int unread)
+{
+    cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, size, size);
+    cairo_t *c = cairo_create(s);
+    int small = size < 30;
+    cairo_scale(c, size / 32.0, size / 32.0);
+    cairo_set_line_join(c, CAIRO_LINE_JOIN_ROUND);
+    cairo_set_line_cap(c, CAIRO_LINE_CAP_ROUND);
+    cairo_set_line_width(c, small ? 2 : 1.5);
+    bubble(c, 9.5, 2.2, 21, 14.5, 4, 22, 27, 28.5, 22.5);
+    shape(c, BLUE);
+    bubble(c, 1.5, 9, 23.5, 16, 4.2, 5, 11, 4.5, 30.3);
+    shape(c, WHITE);
+    rgb(c, BLUE);                                     /* the m */
+    cairo_set_line_width(c, small ? 2.6 : 2.1);
+    cairo_new_path(c);
+    cairo_move_to(c, 9, 20.6);
+    cairo_line_to(c, 9, 14);
+    cairo_move_to(c, 9, 16.2);
+    cairo_curve_to(c, 9.4, 13.2, 13.2, 13.2, 13.2, 16.2);
+    cairo_line_to(c, 13.2, 20.6);
+    cairo_move_to(c, 13.2, 16.2);
+    cairo_curve_to(c, 13.6, 13.2, 17.4, 13.2, 17.4, 16.2);
+    cairo_line_to(c, 17.4, 20.6);
+    cairo_stroke(c);
+    if (!small) {                                     /* its brackets: too much for a tiny picture */
+        rgb(c, INK);
+        cairo_set_line_width(c, 1.5);
+        cairo_move_to(c, 6.4, 12); cairo_line_to(c, 4.8, 12); cairo_line_to(c, 4.8, 22.2); cairo_line_to(c, 6.4, 22.2);
+        cairo_move_to(c, 20.1, 12); cairo_line_to(c, 21.7, 12); cairo_line_to(c, 21.7, 22.2); cairo_line_to(c, 20.1, 22.2);
+        cairo_stroke(c);
+    }
+    if (unread) {
+        cairo_set_line_width(c, 1.6);
+        disc(c, 25, 25, small ? 6.2 : 5.6);
+        rgb(c, RED);
+        cairo_fill_preserve(c);
+        rgb(c, WHITE);
+        cairo_stroke(c);
+    }
+    cairo_destroy(c);
     return s;
 }

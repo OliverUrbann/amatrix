@@ -10,8 +10,6 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-extern const int amx_icon_w, amx_icon_h, amx_icon_new_w, amx_icon_new_h;
-extern const unsigned int amx_icon[], amx_icon_new[];
 
 /* ---------------------------------------------------------------- notifications */
 
@@ -253,23 +251,23 @@ GdkPixbuf *argb_pixbuf(const unsigned long *px, int w, int h)
     return p;
 }
 
-/* small pixel pictures, enlarged to whole multiples (they stay crisp) */
-static GdkPixbuf *art_pixbuf(const unsigned int *px, int w, int h, int k)
+GdkPixbuf *app_icon(int size, int unread)
 {
-    GdkPixbuf *p = gdk_pixbuf_new(GDK_COLORSPACE_RGB, TRUE, 8, w * k, h * k);
-    int x, y, rs = gdk_pixbuf_get_rowstride(p);
-    guchar *d = gdk_pixbuf_get_pixels(p);
-    for (y = 0; y < h * k; y++) for (x = 0; x < w * k; x++) put_px(d + y * rs + x * 4, px[y / k * w + x / k]);
+    cairo_surface_t *c = program_icon(size, unread);
+    GdkPixbuf *p = gdk_pixbuf_get_from_surface(c, 0, 0, size, size);
+    cairo_surface_destroy(c);
     return p;
 }
 
-GdkPixbuf *app_icon(int size, int unread)
+/* in all sizes a panel or window manager may want */
+void set_app_icon(GtkWidget *win, int unread)      /* NULL: all windows without one of their own */
 {
-    GdkPixbuf *a = unread ? art_pixbuf(amx_icon_new, amx_icon_new_w, amx_icon_new_h, 1) : art_pixbuf(amx_icon, amx_icon_w, amx_icon_h, 1), *b;
-    if (size >= 48) return a;
-    b = gdk_pixbuf_scale_simple(a, size, size, GDK_INTERP_BILINEAR);
-    g_object_unref(a);
-    return b;
+    static const int sizes[] = { 16, 24, 32, 48, 64, 128 };
+    GList *l = NULL;
+    unsigned i;
+    for (i = 0; i < G_N_ELEMENTS(sizes); i++) l = g_list_append(l, app_icon(sizes[i], unread));
+    if (win) gtk_window_set_icon_list(GTK_WINDOW(win), l); else gtk_window_set_default_icon_list(l);
+    g_list_free_full(l, g_object_unref);
 }
 
 /* The buttons with a picture: always our own (icons.c).  Icon themes have
@@ -442,10 +440,12 @@ static int tray_here(void) { return tray && gtk_status_icon_is_embedded(tray); }
 
 static void forget_window(gpointer d, GObject *w) { (void)d; hidden = g_slist_remove(hidden, w); }
 
+static void place_note(GtkWidget *win);
 static void hide_one(GtkWidget *w)
 {
     int x, y;
     if (g_slist_find(hidden, w) || !gtk_widget_get_visible(w)) return;
+    if (g_object_get_data(G_OBJECT(w), "place")) place_note(w);
     gtk_window_get_position(GTK_WINDOW(w), &x, &y);
     g_object_set_data(G_OBJECT(w), "x", GINT_TO_POINTER(x));
     g_object_set_data(G_OBJECT(w), "y", GINT_TO_POINTER(y));
@@ -549,7 +549,7 @@ static void tray_embedded(GObject *o, GParamSpec *p, gpointer d)
 
 static gboolean tray_size(GtkStatusIcon *t, int size, gpointer d)
 {
-    GdkPixbuf *p = app_icon(CLAMP(size, 16, 48), tray_new);
+    GdkPixbuf *p = app_icon(CLAMP(size, 16, 64), tray_new);
     (void)d;
     gtk_status_icon_set_from_pixbuf(t, p);
     g_object_unref(p);
@@ -662,14 +662,131 @@ void emoji_font(void)
     g_free(exe); g_free(dir);
 }
 
+/* ---------------------------------------------------------------- where the windows are
+ * Each window comes back where it was: a chat closed and opened again, and
+ * all of them after the next start (~/.config/amatrix/windows, a line for
+ * each: x y width height maximized room; the room list is "main"). */
+typedef struct { int x, y, w, h, max, keep; } Place;   /* w 0: only ever seen maximized */
+static GHashTable *places;                            /* key -> Place */
+static GSList *placed;                                /* the open windows */
+static guint place_timer;
+
+static void place_note(GtkWidget *win)
+{
+    GdkWindow *g = gtk_widget_get_window(win);
+    Place *p = g_hash_table_lookup(places, g_object_get_data(G_OBJECT(win), "place"));
+    GdkWindowState st;
+    if (!p || !g || !gtk_widget_get_mapped(win)) return;
+    st = gdk_window_get_state(g);
+    if (st & (GDK_WINDOW_STATE_ICONIFIED | GDK_WINDOW_STATE_WITHDRAWN)) return;
+    p->max = (st & GDK_WINDOW_STATE_MAXIMIZED) != 0;
+    if (st & (GDK_WINDOW_STATE_MAXIMIZED | GDK_WINDOW_STATE_FULLSCREEN | GDK_WINDOW_STATE_TILED)) return;
+    gtk_window_get_position(GTK_WINDOW(win), &p->x, &p->y);
+    gtk_window_get_size(GTK_WINDOW(win), &p->w, &p->h);
+}
+
+static void places_save(void)
+{
+    static char *last;
+    char *path = g_build_filename(dir_config, "windows", NULL);
+    GString *o = g_string_new(NULL);
+    GList *keys = g_list_sort(g_hash_table_get_keys(places), (GCompareFunc)strcmp), *l;
+    for (l = keys; l; l = l->next) {
+        const Place *p = g_hash_table_lookup(places, l->data);
+        if (p->keep && (*(char *)l->data != '!' || !first_sync_done || room_by_id(l->data)))     /* (not of rooms we left) */
+            g_string_append_printf(o, "%d %d %d %d %d %s\n", p->x, p->y, p->w, p->h, p->max, (char *)l->data);
+    }
+    g_list_free(keys);
+    if (!last || strcmp(last, o->str)) {
+        g_mkdir_with_parents(dir_config, 0700);
+        g_file_set_contents(path, o->str, o->len, NULL);
+        g_free(last);
+        last = g_strdup(o->str);
+    }
+    g_string_free(o, TRUE);
+    g_free(path);
+}
+
+void places_now(void)
+{
+    if (place_timer) { g_source_remove(place_timer); place_timer = 0; }
+    g_slist_foreach(placed, (GFunc)place_note, NULL);
+    places_save();
+}
+
+static gboolean place_later(gpointer d) { (void)d; place_timer = 0; places_now(); return G_SOURCE_REMOVE; }
+
+/* moved, resized, maximized: noted once it has come to rest (size and state
+ * arrive apart), and saved, in case the session ends without asking us */
+static gboolean place_changed(GtkWidget *w, GdkEvent *e, gpointer d)
+{
+    (void)w; (void)e; (void)d;
+    if (place_timer) g_source_remove(place_timer);
+    place_timer = g_timeout_add(700, place_later, NULL);
+    return FALSE;
+}
+
+static void place_gone(GtkWidget *w, gpointer d) { (void)d; placed = g_slist_remove(placed, w); }
+
+/* before a window is shown; keep: also for the next start */
+void place_window(GtkWidget *win, const char *key, int keep)
+{
+    Place *p = g_hash_table_lookup(places, key);
+    int max = p ? p->max : small_screen();            /* first time on a small screen: all of it */
+    if (p && p->w > 0) {
+        GdkRectangle r;
+        GdkDisplay *dp = gdk_display_get_default();
+        int x = p->x, y = p->y, w = p->w, h = p->h;   /* the screen may be another one now, or turned */
+        gdk_monitor_get_geometry(gdk_display_get_monitor_at_point(dp, x + w / 2, y + 10), &r);
+        w = MIN(w, r.width);
+        h = MIN(h, r.height);
+        x = CLAMP(x, r.x, r.x + r.width - w);
+        y = CLAMP(y, r.y, r.y + r.height - h);
+        gtk_window_set_default_size(GTK_WINDOW(win), w, h);
+        gtk_window_move(GTK_WINDOW(win), x, y);
+    }
+    if (max) gtk_window_maximize(GTK_WINDOW(win));
+    if (!p) { p = g_new0(Place, 1); p->max = max; g_hash_table_insert(places, g_strdup(key), p); }
+    p->keep = keep;
+    g_object_set_data_full(G_OBJECT(win), "place", g_strdup(key), g_free);
+    placed = g_slist_prepend(placed, win);
+    g_signal_connect(win, "configure-event", G_CALLBACK(place_changed), NULL);
+    g_signal_connect(win, "window-state-event", G_CALLBACK(place_changed), NULL);
+    g_signal_connect(win, "destroy", G_CALLBACK(place_gone), NULL);
+}
+
+/* logged out: the rooms of this account are nobody's business any more */
+static gboolean is_room_place(gpointer k, gpointer v, gpointer d) { (void)v; (void)d; return *(char *)k == '!'; }
+void places_forget(void)
+{
+    g_hash_table_foreach_remove(places, is_room_place, NULL);
+    places_save();
+}
+
+static void places_load(void)
+{
+    char *path = g_build_filename(dir_config, "windows", NULL), *t = NULL, **l;
+    int i;
+    places = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+    if (g_file_get_contents(path, &t, NULL, NULL)) {
+        l = g_strsplit(t, "\n", 0);
+        for (i = 0; l[i]; i++) {
+            Place p = { 0, 0, 0, 0, 0, 1 };
+            int n = 0;
+            if (sscanf(l[i], "%d %d %d %d %d %n", &p.x, &p.y, &p.w, &p.h, &p.max, &n) == 5 && n && l[i][n] && p.w >= 0 && p.h >= 0)
+                g_hash_table_replace(places, g_strdup(l[i] + n), g_memdup2(&p, sizeof p));
+        }
+        g_strfreev(l);
+        g_free(t);
+    }
+    g_free(path);
+}
+
 void desktop_init(void)
 {
-    GList *icons = NULL;
     shown = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
-    icons = g_list_prepend(icons, app_icon(48, 0));
-    icons = g_list_prepend(icons, app_icon(16, 0));
-    gtk_window_set_default_icon_list(icons);
-    g_list_free_full(icons, g_object_unref);
+    set_app_icon(NULL, 0);
+    places_load();
     empty_open_dir();
     tray_init();
     g_bus_get(G_BUS_TYPE_SESSION, NULL, got_bus, NULL);

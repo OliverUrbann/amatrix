@@ -2596,7 +2596,9 @@ void open_chat_ex(const char *room_id, const char *thread_root, const char *prev
 
     w->next = chats;
     chats = last_chat = w;
-    if (small_screen()) gtk_window_maximize(GTK_WINDOW(w->win));
+    { char *key = w->thread_root ? g_strconcat(w->room_id, "|", w->thread_root, NULL) : g_strdup(w->room_id);
+      place_window(w->win, key, !w->thread_root && !w->preview);
+      g_free(key); }
     gtk_widget_show_all(box);
     gtk_widget_hide(w->modebar);
     gtk_widget_hide(w->sugg);
@@ -2641,6 +2643,7 @@ void close_chat(ChatWin *w)
 {
     ChatWin **pp;
     const char *t = gtk_entry_get_text(GTK_ENTRY(w->entry));
+    places_now();
     typing_stop(w);
     if (!w->thread_root && !w->edit_eid && !w->preview && (*t || draft_of(w->room_id))) {   /* unsent text: a draft for next time */
         set_draft(w->room_id, t);

@@ -40,7 +40,7 @@ static guint net_watch;
 static GtkWidget *txt_status, *grp_space, **main_menu, *main_popup;
 static GHashTable *room_rows;     /* room ID -> GtkListBoxRow */
 static GHashTable *avatars;       /* mxc URL -> GdkPixbuf (NULL: asked for) */
-static char *dir_config, *dir_data;
+char *dir_config, *dir_data;
 
 /* settings (the same names as on the Amiga) */
 int opt_notify = 1, opt_notify_all = 1, opt_previews = 1, opt_iconified, opt_typing = 1, opt_receipts = 1,
@@ -623,7 +623,6 @@ static void show_unread_total(void)
 {
     static int shown = -1;
     char *t;
-    GList *icons = NULL;
     int i, total = 0;
     for (i = 0; i < n_rooms; i++) if (!rooms[i].invited && !is_muted(rooms[i].id)) total += rooms[i].unread;
     if (total == shown) return;
@@ -632,10 +631,7 @@ static void show_unread_total(void)
     gtk_window_set_title(GTK_WINDOW(win_main), t);
     g_free(t);
     if (shown < 0 || !total != !shown) {              /* the other icon, as the AppIcon on the Amiga */
-        icons = g_list_prepend(icons, app_icon(48, total > 0));
-        icons = g_list_prepend(icons, app_icon(16, total > 0));
-        gtk_window_set_icon_list(GTK_WINDOW(win_main), icons);
-        g_list_free_full(icons, g_object_unref);
+        set_app_icon(win_main, total > 0);
     }
     shown = total;
 }
@@ -1300,6 +1296,7 @@ static void handle_result(const AmxMsg *m)
         memset(&none, 0, sizeof none);
         update_rooms(&none);
         logged_out();
+    places_forget();
         set_status(g_strdup(tr(MSG_LOGGED_OUT)));
         show_login(lx(LX_LOGGED_OUT));
         break;
@@ -1550,7 +1547,7 @@ static void build_main(int hide)
     gtk_box_pack_start(GTK_BOX(box), txt_status, FALSE, FALSE, 0);
     room_rows = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
     avatars = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, unref_pix);
-    if (small_screen()) gtk_window_maximize(GTK_WINDOW(win_main));
+    place_window(win_main, "main", 1);
     gtk_widget_show_all(box);
     gtk_widget_hide(grp_space);
     gtk_widget_grab_focus(lst_rooms);                 /* not the filter: no on-screen keyboard at the start */
@@ -1660,6 +1657,7 @@ int main(int argc, char **argv)
     else { set_status(g_strdup(tr(MSG_NOT_LOGGED_IN_2))); show_login(NULL); }
     update_menus();
     gtk_main();
+    places_now();
     while (chats) close_chat(chats);                  /* before A goes: they may still use it */
     if (net_watch) g_source_remove(net_watch);
     if (A) amx_async_free(A);
