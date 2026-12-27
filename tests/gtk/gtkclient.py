@@ -41,6 +41,14 @@ class GtkClient:
         with open(os.path.join(home, "xdg", "mimeapps.list"), "w") as f:
             f.write("[Default Applications]\nx-scheme-handler/http=browser.desktop\nx-scheme-handler/https=browser.desktop\n"
                     "text/plain=viewer.desktop\nimage/png=viewer.desktop\n")
+        icons = os.path.join(home, "apps", "icons", "Complete", "48")     # an icon theme with all of the tool bar's names
+        os.makedirs(icons, exist_ok=True)
+        for n in ("go-up", "mail-reply-sender", "document-edit", "edit-delete", "face-smile", "mail-attachment",
+                  "contact-new", "dialog-information", "system-log-out"):
+            with open(os.path.join(icons, n + ".svg"), "w") as f:
+                f.write('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect x="6" y="6" width="36" height="36" fill="#a040c0"/></svg>')
+        with open(os.path.join(home, "apps", "icons", "Complete", "index.theme"), "w") as f:
+            f.write("[Icon Theme]\nName=Complete\nInherits=hicolor\nDirectories=48\n\n[48]\nSize=48\nType=Scalable\n")
         run = os.path.join(home, "run")
         os.makedirs(run, mode=0o700, exist_ok=True)
         self.bus = subprocess.Popen(["dbus-daemon", "--session", "--nofork", "--print-address"], stdout=subprocess.PIPE, text=True)

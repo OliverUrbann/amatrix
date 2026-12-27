@@ -9,7 +9,6 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-const unsigned int *amx_art(const char *name);
 extern const int amx_icon_w, amx_icon_h, amx_icon_new_w, amx_icon_new_h;
 extern const unsigned int amx_icon[], amx_icon_new[];
 
@@ -77,6 +76,8 @@ static void got_id(GObject *o, GAsyncResult *res, gpointer room)
     if (r) {
         g_variant_get(r, "(u)", &id);
         const ChatWin *w = chat_by_room(room);
+        guint32 old = GPOINTER_TO_UINT(g_hash_table_lookup(shown, room));
+        if (old && old != id) notify_close(room);     /* two messages before the first ID came: only one stays */
         g_hash_table_insert(shown, room, GUINT_TO_POINTER(id));
         service = 1;
         if (w && gtk_window_is_active(GTK_WINDOW(w->win))) notify_close(room);   /* opened meanwhile */
@@ -270,21 +271,159 @@ GdkPixbuf *app_icon(int size, int unread)
     return b;
 }
 
-GdkPixbuf *tool_icon(const char *name) { return art_pixbuf(amx_art(name), 16, 16, 2); }
+/* The buttons with a picture: the only theme icons they may use - names that
+ * mean exactly this - else our own (icons.c).  Being understood goes before
+ * fitting the theme: no look-alikes here.  And a row of buttons is of one
+ * kind: all from the theme, or, if it lacks one of them, all ours. */
+#define ICON 36                                       /* pixels, in a button of about 46 */
+static const struct { const char *art; int row, name; const char *theme[3]; } buttons[] = {
+    { "newchat", 0, LX_B_NEWCHAT, { "chat-message-new", "im-message-new" } },
+    { "newroom", 0, LX_B_NEWROOM, { "chat-room-new", "user-group-new" } },
+    { "menu", 0, LX_MENU, { "open-menu" } },
+    { "up", 1, LX_B_OLDER, { "go-up" } },
+    { "reply", 1, LX_B_REPLY, { "mail-reply-sender" } },
+    { "edit", 1, LX_B_EDIT, { "document-edit", "gtk-edit" } },
+    { "trash", 1, LX_B_DELETE, { "edit-delete", "user-trash" } },
+    { "react", 1, LX_B_REACT, { "face-smile", "stock_smiley-1" } },
+    { "attach", 1, LX_B_ATTACH, { "mail-attachment", "stock_attach" } },
+    { "invite", 1, LX_B_INVITE, { "contact-new", "list-add-user" } },
+    { "info", 1, LX_B_INFO, { "dialog-information" } },
+    { "leave", 1, LX_B_LEAVE, { "system-log-out" } } };
 
-/* a tool bar button: the theme's icon if it has one, else the Amiga client's */
-GtkWidget *icon_button(const char *amiga, const char *const *theme, const char *tip)
+static int button_no(const char *art)
 {
-    GtkWidget *b = gtk_button_new(), *img = NULL;
-    GtkIconTheme *t = gtk_icon_theme_get_default();
-    for (; !img && *theme; theme++) if (gtk_icon_theme_has_icon(t, *theme)) img = gtk_image_new_from_icon_name(*theme, GTK_ICON_SIZE_LARGE_TOOLBAR);
-    if (!img) { GdkPixbuf *p = tool_icon(amiga); img = gtk_image_new_from_pixbuf(p); g_object_unref(p); }
-    gtk_button_set_image(GTK_BUTTON(b), img);
+    int i;
+    for (i = 0; i < (int)G_N_ELEMENTS(buttons) - 1 && strcmp(buttons[i].art, art); i++) ;
+    return i;
+}
+
+static const char *in_theme(int i)
+{
+    const char *const *n = buttons[i].theme;
+    for (; *n; n++) if (gtk_icon_theme_has_icon(gtk_icon_theme_get_default(), *n)) return *n;
+    return NULL;
+}
+
+/* the theme's name for a button's picture, NULL: ours */
+const char *button_theme_icon(const char *art)
+{
+    int no = button_no(art), i;
+    for (i = 0; i < (int)G_N_ELEMENTS(buttons); i++) if (buttons[i].row == buttons[no].row && !in_theme(i)) return NULL;
+    return in_theme(no);
+}
+
+/* also when the user changes the icon theme (or the scale) while we run */
+static void button_picture(GtkWidget *b)
+{
+    const char *art = g_object_get_data(G_OBJECT(b), "art"), *n = button_theme_icon(art);
+    GtkImage *img = GTK_IMAGE(gtk_button_get_image(GTK_BUTTON(b)));
+    if (n) {
+        gtk_image_set_from_icon_name(img, n, GTK_ICON_SIZE_DND);
+        gtk_image_set_pixel_size(img, ICON);
+    } else {
+        cairo_surface_t *s;
+        GdkRGBA k;
+        gtk_style_context_get_color(gtk_widget_get_style_context(gtk_widget_get_toplevel(b)), GTK_STATE_FLAG_NORMAL, &k);
+        s = own_icon(art, ICON, gtk_widget_get_scale_factor(b),
+                     (unsigned)(k.red * 255) << 16 | (unsigned)(k.green * 255) << 8 | (unsigned)(k.blue * 255));
+        gtk_image_set_pixel_size(img, -1);
+        gtk_image_set_from_surface(img, s);
+        cairo_surface_destroy(s);
+    }
+}
+
+GtkWidget *icon_button(const char *art, const char *tip)
+{
+    GtkWidget *b = gtk_button_new();
+    g_object_set_data(G_OBJECT(b), "art", (gpointer)art);
+    gtk_button_set_image(GTK_BUTTON(b), gtk_image_new());
     gtk_button_set_always_show_image(GTK_BUTTON(b), TRUE);
+    button_picture(b);
+    g_signal_connect(b, "notify::scale-factor", G_CALLBACK(button_picture), NULL);
+    g_signal_connect(b, "realize", G_CALLBACK(button_picture), NULL);        /* now it has the window's colours */
+    g_signal_connect_object(gtk_settings_get_default(), "notify::gtk-theme-name", G_CALLBACK(button_picture), b, G_CONNECT_SWAPPED | G_CONNECT_AFTER);
+    g_signal_connect_object(gtk_icon_theme_get_default(), "changed", G_CALLBACK(button_picture), b, G_CONNECT_SWAPPED);
     gtk_widget_set_tooltip_text(b, tip);
+    atk_object_set_name(gtk_widget_get_accessible(b), lx(buttons[button_no(art)].name));
     gtk_widget_set_can_focus(b, FALSE);               /* the input keeps the focus */
     gtk_style_context_add_class(gtk_widget_get_style_context(b), "amx-tool");
     return b;
+}
+
+/* ---- holding a finger on such a button shows its name (there is no pointer
+ * to rest on it); the button is not pressed then */
+
+static GtkWidget *name_pop;                           /* the name shown now */
+static guint name_timer;
+
+static gboolean name_away(gpointer d)                 /* once, a moment after lifting the finger */
+{
+    (void)d;
+    name_timer = 0;
+    if (name_pop) gtk_widget_destroy(name_pop);
+    return G_SOURCE_REMOVE;
+}
+
+static void find_button(GtkWidget *w, gpointer d)
+{
+    struct { GtkWidget *in, *hit; int x, y; } *f = d;
+    int x, y;
+    if (f->hit || !gtk_widget_get_mapped(w)) return;
+    if (g_object_get_data(G_OBJECT(w), "art")) {
+        if (gtk_widget_translate_coordinates(f->in, w, f->x, f->y, &x, &y) && x >= 0 && y >= 0
+            && x < gtk_widget_get_allocated_width(w) && y < gtk_widget_get_allocated_height(w)) f->hit = w;
+    } else if (GTK_IS_CONTAINER(w)) gtk_container_foreach(GTK_CONTAINER(w), find_button, d);
+}
+
+static void name_show(GtkGesture *g, double x, double y, gpointer d)
+{
+    struct { GtkWidget *in, *hit; int x, y; } f = { gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(g)), NULL, (int)x, (int)y };
+    GdkRectangle r;
+    GtkWidget *l;
+    char *t;
+    (void)d;
+    find_button(f.in, &f);
+    if (!f.hit) return;
+    gtk_gesture_set_state(g, GTK_EVENT_SEQUENCE_CLAIMED);
+    if (name_timer) { g_source_remove(name_timer); name_timer = 0; }
+    if (name_pop) gtk_widget_destroy(name_pop);
+    name_pop = gtk_popover_new(f.in);                 /* (not at the button: a greyed out one would grey the name) */
+    r.width = gtk_widget_get_allocated_width(f.hit);
+    r.height = gtk_widget_get_allocated_height(f.hit);
+    gtk_widget_translate_coordinates(f.hit, f.in, 0, 0, &r.x, &r.y);
+    gtk_popover_set_pointing_to(GTK_POPOVER(name_pop), &r);
+    g_signal_connect(name_pop, "destroy", G_CALLBACK(gtk_widget_destroyed), &name_pop);
+    gtk_popover_set_modal(GTK_POPOVER(name_pop), FALSE);
+    t = g_markup_printf_escaped("<b>%s</b>", lx(buttons[button_no(g_object_get_data(G_OBJECT(f.hit), "art"))].name));
+    l = gtk_label_new(NULL);
+    gtk_label_set_markup(GTK_LABEL(l), t);
+    g_free(t);
+    g_object_set(l, "margin", 8, NULL);
+    gtk_container_add(GTK_CONTAINER(name_pop), l);
+    gtk_widget_show(l);
+    gtk_popover_popup(GTK_POPOVER(name_pop));
+}
+
+static void name_end(GtkGesture *g, GdkEventSequence *s, gpointer d)
+{
+    (void)g; (void)s; (void)d;
+    if (name_pop && !name_timer) name_timer = g_timeout_add(1500, name_away, NULL);
+}
+
+/* for the container of the buttons, so that greyed out ones tell their name, too */
+void hold_for_names(GtkWidget *box)
+{
+    GtkGesture *g = gtk_gesture_long_press_new(box);
+    gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(g), GTK_PHASE_CAPTURE);
+    g_signal_connect(g, "pressed", G_CALLBACK(name_show), NULL);
+    g_signal_connect(g, "end", G_CALLBACK(name_end), NULL);
+    g_object_set_data_full(G_OBJECT(box), "hold", g, g_object_unref);
+}
+
+/* for the test: the name shown now */
+const char *name_shown(void)
+{
+    return name_pop && gtk_widget_get_mapped(name_pop) ? gtk_label_get_text(GTK_LABEL(gtk_bin_get_child(GTK_BIN(name_pop)))) : "";
 }
 
 /* rooms without a picture: a coloured square with the first letter */
@@ -337,45 +476,57 @@ static int tray_here(void) { return tray && gtk_status_icon_is_embedded(tray); }
 
 static void forget_window(gpointer d, GObject *w) { (void)d; hidden = g_slist_remove(hidden, w); }
 
+static void hide_one(GtkWidget *w)
+{
+    int x, y;
+    if (g_slist_find(hidden, w) || !gtk_widget_get_visible(w)) return;
+    gtk_window_get_position(GTK_WINDOW(w), &x, &y);
+    g_object_set_data(G_OBJECT(w), "x", GINT_TO_POINTER(x));
+    g_object_set_data(G_OBJECT(w), "y", GINT_TO_POINTER(y));
+    hidden = g_slist_prepend(hidden, w);
+    g_object_weak_ref(G_OBJECT(w), forget_window, NULL);
+    gtk_widget_hide(w);
+}
+
 static void hide_windows(void)
 {
     GList *tl = gtk_window_list_toplevels(), *l;
-    for (l = tl; l; l = l->next) {
-        int x, y;
-        if (gtk_window_get_window_type(l->data) != GTK_WINDOW_TOPLEVEL || GTK_IS_PLUG(l->data) /* the icon itself */ || !gtk_widget_get_visible(l->data)) continue;
-        gtk_window_get_position(l->data, &x, &y);
-        g_object_set_data(l->data, "x", GINT_TO_POINTER(x));
-        g_object_set_data(l->data, "y", GINT_TO_POINTER(y));
-        hidden = g_slist_prepend(hidden, l->data);
-        g_object_weak_ref(l->data, forget_window, NULL);
-        gtk_widget_hide(l->data);
-    }
+    for (l = tl; l; l = l->next)
+        if (gtk_window_get_window_type(l->data) == GTK_WINDOW_TOPLEVEL && !GTK_IS_PLUG(l->data) /* the icon itself */) hide_one(l->data);
     g_list_free(tl);
 }
 
-static void bring_back(int minimized)
+/* closed by the program while it was in the tray: it does not come back */
+void window_forget(GtkWidget *w)
 {
-    while (hidden) {
-        GtkWidget *w = hidden->data;
-        hidden = g_slist_delete_link(hidden, hidden);
-        g_object_weak_unref(G_OBJECT(w), forget_window, NULL);
-        gtk_window_move(GTK_WINDOW(w), GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "x")), GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "y")));
-        if (minimized) gtk_window_iconify(GTK_WINDOW(w)); else gtk_window_deiconify(GTK_WINDOW(w));
-        gtk_widget_show(w);
-    }
+    if (!g_slist_find(hidden, w)) return;
+    hidden = g_slist_remove(hidden, w);
+    g_object_weak_unref(G_OBJECT(w), forget_window, NULL);
 }
+
+/* one window out of the tray */
+void window_back(GtkWidget *w, int minimized)
+{
+    if (!g_slist_find(hidden, w)) return;
+    window_forget(w);
+    gtk_window_move(GTK_WINDOW(w), GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "x")), GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "y")));
+    if (minimized) gtk_window_iconify(GTK_WINDOW(w)); else gtk_window_deiconify(GTK_WINDOW(w));
+    gtk_widget_show(w);
+}
+
+static void bring_back(int minimized) { while (hidden) window_back(hidden->data, minimized); }
 
 void iconify(void)
 {
     ChatWin *c;
-    if (hidden || gtk_grab_get_current()) return;  /* (a requester waits for an answer) */
+    if ((iconified && hidden) || gtk_grab_get_current()) return;     /* (a requester waits for an answer) */
     iconified = 1;
     if (tray_here()) { hide_windows(); return; }
     for (c = chats; c; c = c->next) gtk_window_iconify(GTK_WINDOW(c->win));
     gtk_window_iconify(GTK_WINDOW(win_main));
 }
 
-void uniconify(void)
+static void all_back(void)
 {
     ChatWin *c;
     if (iconified && !hidden) for (c = chats; c; c = c->next) gtk_window_deiconify(GTK_WINDOW(c->win));
@@ -384,17 +535,50 @@ void uniconify(void)
     gtk_window_deiconify(GTK_WINDOW(win_main));
 }
 
+/* a window opens: if all were iconified, they come, too; single minimized ones stay away */
+void uniconify(void) { if (iconified) all_back(); }
+
+/* "show the desktop" minimizes, too, but brings the windows back itself */
+static int showing_desktop(GdkWindow *w)
+{
+    guchar *d = NULL;
+    int n = 0, r = 0;
+    if (gdk_property_get(gdk_screen_get_root_window(gdk_window_get_screen(w)), gdk_atom_intern("_NET_SHOWING_DESKTOP", FALSE),
+                         gdk_atom_intern("CARDINAL", FALSE), 0, 4, FALSE, NULL, NULL, &n, &d) && d) r = d[0] != 0;
+    g_free(d);
+    return r;
+}
+
+static gboolean minimized_away(gpointer d)
+{
+    GdkWindow *g = gtk_widget_get_window(d);
+    if (tray_here() && !gtk_grab_get_current() && gtk_widget_get_visible(d) && g
+        && gdk_window_get_state(g) & GDK_WINDOW_STATE_ICONIFIED && !showing_desktop(g)) hide_one(d);
+    g_object_unref(d);
+    return G_SOURCE_REMOVE;
+}
+
+static gboolean window_state(GtkWidget *w, GdkEventWindowState *e, gpointer d)
+{
+    (void)d;
+    if (e->changed_mask & e->new_window_state & GDK_WINDOW_STATE_ICONIFIED) g_idle_add(minimized_away, g_object_ref(w));
+    return FALSE;
+}
+
+/* minimized with its own button, a window goes into the tray, out of the task bar */
+void window_to_tray(GtkWidget *w) { g_signal_connect(w, "window-state-event", G_CALLBACK(window_state), NULL); }
+
 /* the panel came (after our start) or went: never without windows and icon */
 static void tray_embedded(GObject *o, GParamSpec *p, gpointer d)
 {
     (void)o; (void)p; (void)d;
+    if (!tray_here() && hidden) { bring_back(1); return; }
     if (!iconified) return;
     if (tray_here() && !hidden) {
         GdkWindow *g = gtk_widget_get_window(win_main);
         if (g && gdk_window_get_state(g) & GDK_WINDOW_STATE_ICONIFIED) hide_windows();
         else iconified = 0;                           /* brought back from the task bar meanwhile */
     }
-    else if (!tray_here() && hidden) bring_back(1);
 }
 
 static gboolean tray_size(GtkStatusIcon *t, int size, gpointer d)
@@ -407,14 +591,14 @@ static gboolean tray_size(GtkStatusIcon *t, int size, gpointer d)
 }
 
 /* all windows; in front the list, or an open chat with something new */
-static void tray_show(void)
+void tray_show(void)
 {
     ChatWin *c, *news = NULL;
     for (c = chats; c; c = c->next) {
         const Room *r = room_by_id(c->room_id);
         if (r && r->unread && !c->thread_root) news = c;
     }
-    uniconify();
+    all_back();
     gtk_window_present(GTK_WINDOW(win_main));
     if (news) gtk_window_present(GTK_WINDOW(news->win));
 }
@@ -426,7 +610,7 @@ static void tray_clicked(GtkStatusIcon *t, gpointer d)
     (void)t; (void)d;
     for (l = tl; l; l = l->next) if (gtk_window_is_active(l->data)) active = 1;
     g_list_free(tl);
-    if (active && !iconified) iconify();
+    if (active && !hidden) iconify();
     else tray_show();
 }
 
@@ -435,8 +619,8 @@ static void tray_menu(GtkStatusIcon *t, guint button, guint time, gpointer d)
     GtkWidget *m = gtk_menu_new(), *i;
     char *s;
     (void)d;
-    i = gtk_menu_item_new_with_label(iconified ? lx(LX_OPEN) : tr(MSG_ICONIFY));
-    g_signal_connect(i, "activate", iconified ? G_CALLBACK(tray_show) : G_CALLBACK(iconify), NULL);
+    i = gtk_menu_item_new_with_label(hidden || iconified ? lx(LX_OPEN) : tr(MSG_ICONIFY));
+    g_signal_connect(i, "activate", hidden || iconified ? G_CALLBACK(tray_show) : G_CALLBACK(iconify), NULL);
     gtk_menu_shell_append(GTK_MENU_SHELL(m), i);
     s = plain(tr(MSG_QUIT), 0);
     i = gtk_menu_item_new_with_label(s);

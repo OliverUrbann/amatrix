@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""The Amiga client's pictures for the GTK client.
+"""The Amiga client's program icon for the GTK client.
 
-  gtk_art.py gui/amatrix.c OUT_DIR
+  gtk_art.py OUT_DIR
 
-OUT_DIR/art.c: the tool bar pictures (drawn as text in gui/amatrix.c) and the
-program icon (tools/amiga-package/icon_art.py), as ARGB arrays;
+OUT_DIR/art.c: the program icon (tools/amiga-package/icon_art.py) as ARGB arrays;
 OUT_DIR/amatrix.png: the program icon for the desktop entry (96x96).
 """
 import os
-import re
 import struct
 import sys
 import zlib
@@ -16,82 +14,11 @@ import zlib
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "amiga-package"))
 import icon_art  # noqa: E402
 
-NAMES = ("up", "invite", "leave", "react", "reply", "edit", "trash", "attach", "info")
-
-
-# drawn here in the same way: buttons only the GTK client has (its room list)
-OWN = {
-    "newchat": """..kkkkkkkkkk....
-.kwwwwwwwwwwk...
-kwwwwwwwwwwwlk..
-kwwwwwwwwwwwlkd.
-kwwkkwkkwkkwlkd.
-kwwkkwkkwkkwlkd.
-kwwwwwwwwwwwlkd.
-kwwwwwwwwwwwlkd.
-.kwwwwwwwwkkkkk.
-..kkwwwkkkkwwk..
-...kwwkddkkwwkkk
-...kwkd.kwwwwwwk
-...kkd..kwwwwwwk
-...kd...kkkwwkkk
-..........kwwkd.
-..........kkkkd.""",
-    "newroom": """...kkkk..kkkk...
-..kffffkkwwffk..
-..kffffkkffffk..
-...kffkddkffkd..
-..kkkkkkkkkkkk..
-.kbbbbbkGGGGGGk.
-kbbbbbbBkGGGGGGk
-kbbbbbbBkGGGGGGk
-kbbbbbbBkGkkkkkk
-kbbbbbbBkGkwwkGk
-kBBBBBBBkkkwwkkk
-kkkkkkkkkwwwwwwk
-.dddddddkwwwwwwk
-........kkkwwkkk
-..........kwwkd.
-..........kkkkd.""",
-    "menu": """................
-.kkkkkkkkkkkkk..
-.kwwwwwwwwwwlkd.
-.kkkkkkkkkkkkkd.
-..dddddddddddddd
-.kkkkkkkkkkkkk..
-.kwwwwwwwwwwlkd.
-.kkkkkkkkkkkkkd.
-..dddddddddddddd
-.kkkkkkkkkkkkk..
-.kwwwwwwwwwwlkd.
-.kkkkkkkkkkkkkd.
-..dddddddddddddd
-................
-................
-................""",
-}
-
-
 def main():
-    src, out = sys.argv[1:3]
-    text = open(src, encoding="utf-8").read()
-    colours = {m.group(1): m.group(2) for m in re.finditer(r"case '(\w)': return (0x[0-9a-f]{8})UL;", text)}
+    out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "art.c"), "w") as f:
-        f.write("/* made by tools/gtk_art.py - do not edit */\n#include <string.h>\n")
-        for n in NAMES:
-            m = re.search(r"art_%s\[IC\] = \{(.*?)\};" % n, text, re.S)
-            rows = re.findall(r'"([^"]{16})"', m.group(1))
-            assert len(rows) == 16, n
-            f.write(f"static const unsigned int a_{n}[256] = {{ " + ", ".join(colours.get(c, "0") for r in rows for c in r) + " };\n")
-        for n, art in OWN.items():
-            rows = art.split("\n")
-            assert len(rows) == 16 and all(len(r) == 16 for r in rows), n
-            f.write(f"static const unsigned int a_{n}[256] = {{ " + ", ".join(colours.get(c, "0") for r in rows for c in r) + " };\n")
-        f.write("const unsigned int *amx_art(const char *name)\n{\n")
-        for n in (*NAMES, *OWN):
-            f.write(f'    if (!strcmp(name, "{n}")) return a_{n};\n')
-        f.write("    return NULL;\n}\n")
+        f.write("/* made by tools/gtk_art.py - do not edit */\n")
         for n, badge in (("icon", False), ("icon_new", True)):
             rows = icon_art.draw(badge=badge)
             px = [0 if p == 0 else 0xff000000 | icon_art.PAL[p][0] << 16 | icon_art.PAL[p][1] << 8 | icon_art.PAL[p][2]

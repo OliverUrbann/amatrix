@@ -169,6 +169,37 @@ async def own_scenario(ctx, cl, srv, me):
     await xdo("key", "Escape")
     check(menus() == 0, "Escape closes it")
 
+    # ---- icons: only names that mean exactly the button, else our own picture; holding tells the name
+    allowed = {"newchat": "chat-message-new im-message-new", "newroom": "chat-room-new user-group-new", "menu": "open-menu",
+               "up": "go-up", "reply": "mail-reply-sender", "edit": "document-edit gtk-edit", "trash": "edit-delete user-trash",
+               "react": "face-smile stock_smiley-1", "attach": "mail-attachment stock_attach",
+               "invite": "contact-new list-add-user", "info": "dialog-information", "leave": "system-log-out"}
+    for theme in ("Complete", "Humanity", "Adwaita"):              # (changed while the client runs)
+        await cl.rexx(f"ICONTHEME {theme}")
+        await asyncio.sleep(0.5)
+        used = {k: await val(f"ICON {k}") for k in allowed}
+        check(all(v == "own" or v in allowed[k].split() for k, v in used.items()), f"{theme}: only fitting icons ({used})")
+        rows = (list(allowed)[:3], list(allowed)[3:])
+        check(all(len({used[k] == "own" for k in r}) == 1 for r in rows), f"{theme}: each row of buttons is of one kind")
+    for what, name in (("attach Alice", "Anhang"), ("del Alice", "Löschen"), ("main.menu", "Menü")):
+        if what == "main.menu":
+            for n in ("Kaffeeklatsch", "Alice"):
+                await cl.rexx(f"CLOSECHAT {n}")
+            await asyncio.sleep(0.6)
+        gx = geometry(await val(f"GEOM {what}"))
+        await xdo("mousemove", gx[0] + gx[4] + gx[6] // 2, gx[1] + gx[5] + gx[7] // 2, "mousedown", 1)
+        await asyncio.sleep(1)
+        shown = await val("NAMESHOWN")
+        await xdo("mouseup", 1)
+        await asyncio.sleep(0.6)
+        check(shown == name and menus() == 0 and "senden" not in await val("WINDOWS"),
+              f"holding the button shows its name and does not press it ({shown!r})")
+    check(await when("NAMESHOWN", lambda r: r == "", 5), "and the name goes away again")
+    await cl.rexx("OPENCHAT Kaffeeklatsch")
+    await cl.rexx("OPENCHAT Alice")
+    await when("LASTLINE Alice", lambda r: "nett" in r)
+    await asyncio.sleep(1)
+
     # ---- narrow windows: no menu bar that makes them wide
     for win in ("main", "Alice"):
         n = int(await val(f"GEOM min {win}"))
@@ -239,6 +270,11 @@ async def own_scenario(ctx, cl, srv, me):
     note = list(s["open"].values())[-1] if s else {}
     check(note.get("title") == "Alice" and note.get("body") == "Klingelt &lt;b&gt;es&lt;/b&gt;?" and "default" in note.get("actions", []),
           f"notification with name and text, markup escaped ({note!r})")
+    await asyncio.gather(*(p.c.room_send(dm, "m.room.message", {"msgtype": "m.text", "body": f"Schnell {i}"},
+                                         ignore_unverified_devices=True) for i in range(6)))
+    await when("ROOMLINE Alice", lambda r: "Schnell" in r)
+    await asyncio.sleep(2)
+    check(len(cl.notifications()["open"]) == 1, f"six messages at once: one notification ({cl.notifications()['open']})")
     cl.tap_notification()
     check(await when("BUSY Alice", lambda r: True, 20), "a tap on the notification opens the chat")
 
@@ -289,6 +325,33 @@ async def own_scenario(ctx, cl, srv, me):
     async def no_badge():
         return (await tray())[2] == 0
     check(await cl.until(no_badge, 30), "read: the icon without the badge again")
+    # minimized with the title bar's button: out of the task bar, back with the icon
+    def bar():                                         # what a task bar lists: {title: window}
+        ids = [i.strip() for i in x11("xprop", "-root", "_NET_CLIENT_LIST").split("#")[-1].split(",") if "0x" in i]
+        return {x11("xprop", "-id", i, "_NET_WM_NAME").split("=")[-1].strip().strip('"'): i for i in ids
+                if "amatrix-gtk" in x11("xprop", "-id", i, "WM_CLASS")}
+
+    def listed():
+        return list(bar())
+
+    def minimize(title):
+        for n, i in bar().items():
+            if n.startswith(title):
+                subprocess.run(["xdotool", "windowminimize", i], env=cl.env)
+    minimize("Alice")
+    await asyncio.sleep(1)
+    check("Alice" not in listed() and any(n.startswith("Amatrix") for n in listed()), f"chat minimized: gone from the task bar, the others stay ({listed()})")
+    await cl.rexx("OPENCHAT Alice")
+    await asyncio.sleep(1)
+    check("Alice" in listed(), "opened from the room list: it is back")
+    minimize("Alice")
+    minimize("Amatrix")
+    await asyncio.sleep(1)
+    check(not listed(), f"all minimized: nothing left in the task bar ({listed()})")
+    t = await tray()
+    mouse(t[3], t[4])
+    await asyncio.sleep(1.5)
+    check("Alice" in listed() and len(listed()) == before, f"a tap on the icon brings them back ({listed()})")
     await cl.rexx("HIDE")
     await asyncio.sleep(1)
     panel.terminate()

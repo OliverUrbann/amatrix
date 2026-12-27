@@ -178,7 +178,7 @@ $(B)/gui/muicheck: gui/muicheck.c gui/mui_util.c gui/mui_util.h $(MUI_INC)/libra
 
 # ---------------------------------------------------------------- GTK client
 # (Linux, TARGET=native: make TARGET=native gtk -> build/native/gtk/amatrix-gtk)
-GTK_MOD  := amatrix-gtk chat dialogs desktop testctl
+GTK_MOD  := amatrix-gtk chat dialogs desktop icons testctl
 GTK_OBJ  := $(GTK_MOD:%=$(B)/gtk/%.o) $(B)/gtk/richtext.o $(B)/gtk/markdown.o $(B)/gtk/strings.o $(B)/gtk/art.o
 GTK_VER  := $(shell sed -n 's/.*$$VER: Amatrix \([0-9.]*\).*/\1/p' gui/amatrix.c)
 GTK_CFLAGS = $(CFLAGS) $$(pkg-config --cflags gtk+-3.0 gio-unix-2.0) -Icore/include -Igui -I$(CJSON) -DAMX_GTK_VERSION='"$(GTK_VER) (GTK)"'
@@ -189,9 +189,9 @@ $(B)/gtk/strings.c: catalogs/amatrix.cd $(wildcard catalogs/*.ct) tools/gtk_stri
 	@mkdir -p $(dir $@)
 	python3 tools/gtk_strings.py catalogs/amatrix.cd catalogs $@
 
-$(B)/gtk/art.c: gui/amatrix.c tools/gtk_art.py tools/amiga-package/icon_art.py
+$(B)/gtk/art.c: tools/gtk_art.py tools/amiga-package/icon_art.py
 	@mkdir -p $(dir $@)
-	python3 tools/gtk_art.py gui/amatrix.c $(dir $@)
+	python3 tools/gtk_art.py $(dir $@)
 
 $(B)/gtk/%.o: gui-gtk/%.c gui-gtk/app.h gui/amatrix_strings.h core/include/amatrix.h core/include/amatrix_async.h
 	@mkdir -p $(dir $@)

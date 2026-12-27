@@ -196,6 +196,7 @@ static GtkWidget *new_window(const char *name, const char *title, int w, int h, 
     g_signal_connect(win, "delete-event", G_CALLBACK(win_hide), NULL);
     g_signal_connect(win, "key-press-event", G_CALLBACK(win_key), NULL);
     windows = g_slist_prepend(windows, win);
+    window_to_tray(win);
     *box = b;
     return win;
 }
@@ -204,6 +205,7 @@ void show_window(GtkWidget *win)
 {
     GtkWidget *over;
     uniconify();
+    window_forget(win);
     over = active_window();
     if (over == win) over = win_main;
     gtk_widget_show_all(gtk_bin_get_child(GTK_BIN(win)));
@@ -227,7 +229,7 @@ void show_window(GtkWidget *win)
 void hide_dialogs(void)
 {
     GSList *l;
-    for (l = windows; l; l = l->next) gtk_widget_hide(l->data);
+    for (l = windows; l; l = l->next) { window_forget(l->data); gtk_widget_hide(l->data); }
 }
 
 static GtkWidget *put(GtkWidget *box, GtkWidget *w, int expand)

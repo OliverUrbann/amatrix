@@ -266,7 +266,7 @@ enum { C_WINDOWS, C_SETTINGS, C_FOCUS, C_LISTBOX, C_OPENCHAT, C_SAY, C_ACCEPT, C
        C_UNLOCK, C_CHATSTATUS, C_CLOSECHAT, C_STOREPASS, C_FIRSTLINE, C_QUIT, C_HIDE,
        /* only here */
        C_LOGIN, C_WGET, C_WSET, C_WCLICK, C_WSEL, C_WLIST, C_MENU, C_ANSWER, C_GEOM, C_SCROLLPOS, C_SCROLLTOP, C_LINKPOS,
-       C_ROWPOS, C_ALIVE, C_BUSY, C_TRAY };
+       C_ROWPOS, C_ALIVE, C_BUSY, C_TRAY, C_ICON, C_ICONTHEME, C_NAMESHOWN };
 static const struct { const char *name, *args; int id; } cmds[] = {
     { "WINDOWS", "", C_WINDOWS }, { "SETTINGS", "PAGE/N", C_SETTINGS }, { "FOCUS", "WHAT/A", C_FOCUS },
     { "ROOMLISTBOX", "", C_LISTBOX }, { "OPENCHAT", "ROOM/F", C_OPENCHAT }, { "SAY", "ROOM/A,TEXT/A/F", C_SAY },
@@ -305,7 +305,7 @@ static const struct { const char *name, *args; int id; } cmds[] = {
     { "WCLICK", "NAME/A", C_WCLICK }, { "WSEL", "NAME/A,N/N/A", C_WSEL }, { "WLIST", "NAME/A", C_WLIST },
     { "MENU", "ROOM/A,ITEM/A/F", C_MENU }, { "ANSWER", "N/N/A", C_ANSWER }, { "GEOM", "WHAT/F", C_GEOM },
     { "SCROLLPOS", "ROOM/F", C_SCROLLPOS }, { "SCROLLTOP", "ROOM/F", C_SCROLLTOP }, { "LINKPOS", "ROOM/A,N/N/A", C_LINKPOS },
-    { "ROWPOS", "ROOM/A,TEXT/F", C_ROWPOS }, { "ALIVE", "", C_ALIVE }, { "TRAY", "", C_TRAY }, { "BUSY", "ROOM/F", C_BUSY },
+    { "ROWPOS", "ROOM/A,TEXT/F", C_ROWPOS }, { "ALIVE", "", C_ALIVE }, { "TRAY", "", C_TRAY }, { "ICON", "NAME/A", C_ICON }, { "ICONTHEME", "NAME/A", C_ICONTHEME }, { "NAMESHOWN", "", C_NAMESHOWN }, { "BUSY", "ROOM/F", C_BUSY },
 };
 
 static int run(int id, char **a, GString *o)
@@ -337,6 +337,9 @@ static int run(int id, char **a, GString *o)
 
     switch (id) {
     case C_ALIVE: break;
+    case C_ICON: g_string_append(o, button_theme_icon(a0) ? button_theme_icon(a0) : "own"); break;
+    case C_ICONTHEME: g_object_set(gtk_settings_get_default(), "gtk-icon-theme-name", a0, NULL); break;
+    case C_NAMESHOWN: g_string_append(o, name_shown()); break;
     case C_TRAY: tray_state(o); break;
     case C_WINDOWS: {
         GList *tl = gtk_window_list_toplevels(), *x;
@@ -805,6 +808,7 @@ static int run(int id, char **a, GString *o)
     case C_ANSWER: test_answer = n0; break;
     case C_GEOM:
         if (!strcmp(a0, "main")) geom(win_main, NULL, o);
+        else if (!strncmp(a0, "del ", 4) && chat_of(a0 + 4)) geom(chat_of(a0 + 4)->win, chat_of(a0 + 4)->delb, o);
         else if (!strncmp(a0, "attach ", 7) && chat_of(a0 + 7)) geom(chat_of(a0 + 7)->win, chat_of(a0 + 7)->attachb, o);
         else if (w) geom(w->win, w->entry, o);
         else if (wid(a0) && GTK_IS_WINDOW(wid(a0))) geom(wid(a0), NULL, o);

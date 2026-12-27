@@ -2359,9 +2359,9 @@ static void tool_clicked(GtkWidget *b, gpointer d)
     } else if (w->marked) do_action(b == w->replyb ? ID_REPLY : b == w->editb ? ID_EDIT : ID_DELETE, w, w->win);
 }
 
-static GtkWidget *tool(ChatWin *w, GtkWidget *bar, const char *amiga, const char *const *theme, const char *tip)
+static GtkWidget *tool(ChatWin *w, GtkWidget *bar, const char *art, const char *tip)
 {
-    GtkWidget *b = icon_button(amiga, theme, tip);
+    GtkWidget *b = icon_button(art, tip);
     GtkToolItem *it = gtk_tool_item_new();
     char *t = g_strndup(tip, strcspn(tip, "\n"));
     GtkWidget *mi = gtk_menu_item_new_with_label(t);   /* in a narrow window: the entry in the menu at the bar's end */
@@ -2430,11 +2430,6 @@ void open_chat(const char *room_id) { open_chat_ex(room_id, NULL, NULL); }
  * in, a preview (reading only) */
 void open_chat_ex(const char *room_id, const char *thread_root, const char *preview_title)
 {
-    static const char *const i_up[] = { "go-up", "up", NULL }, *const i_reply[] = { "mail-reply-sender", "mail-reply-all", NULL },
-        *const i_edit[] = { "document-edit", "gtk-edit", "accessories-text-editor", NULL },
-        *const i_del[] = { "edit-delete", "user-trash", NULL }, *const i_react[] = { "face-smile", "emblem-favorite", NULL },
-        *const i_att[] = { "mail-attachment", NULL }, *const i_inv[] = { "contact-new", "list-add-user", "system-users", NULL },
-        *const i_info[] = { "dialog-information", "gtk-info", NULL }, *const i_leave[] = { "system-log-out", "application-exit", NULL };
     ChatWin *w = thread_root ? chat_thread(room_id, thread_root) : chat_by_room(room_id);
     Room *r = room_by_id(room_id);
     GtkWidget *box, *bar, *tools, *b;
@@ -2443,7 +2438,7 @@ void open_chat_ex(const char *room_id, const char *thread_root, const char *prev
     if (!A || (r && r->is_space && !w) || (r && r->invited)) return;        /* a space has no messages to show */
     uniconify();
     if (!thread_root) { notify_close(room_id); select_room(room_id); }
-    if (w) { gtk_window_deiconify(GTK_WINDOW(w->win)); gtk_window_present(GTK_WINDOW(w->win)); last_chat = w; return; }
+    if (w) { window_back(w->win, 0); gtk_window_deiconify(GTK_WINDOW(w->win)); gtk_window_present(GTK_WINDOW(w->win)); last_chat = w; return; }
     w = g_new0(ChatWin, 1);
     w->room_id = g_strdup(room_id);
     w->thread_root = ORNULL(thread_root);
@@ -2472,6 +2467,7 @@ void open_chat_ex(const char *room_id, const char *thread_root, const char *prev
     g_signal_connect(w->win, "delete-event", G_CALLBACK(chat_delete), w);
     g_signal_connect(w->win, "focus-in-event", G_CALLBACK(chat_focus), w);
     g_signal_connect(w->win, "window-state-event", G_CALLBACK(chat_state), w);
+    window_to_tray(w->win);
     box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_container_add(GTK_CONTAINER(w->win), box);
     bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);           /* the menus, the status beside them */
@@ -2489,16 +2485,17 @@ void open_chat_ex(const char *room_id, const char *thread_root, const char *prev
     g_object_set(bar, "margin", 4, NULL);
     tools = gtk_toolbar_new();                        /* what does not fit goes into a menu at its end */
     gtk_toolbar_set_show_arrow(GTK_TOOLBAR(tools), TRUE);
+    hold_for_names(tools);
     gtk_box_pack_start(GTK_BOX(bar), tools, TRUE, TRUE, 0);
-    w->older = tool(w, tools, "up", i_up, tr(MSG_LOAD_20_OLDER_MESSAGES));
-    w->replyb = tool(w, tools, "reply", i_reply, tr(MSG_REPLY_TO_THE_MARKED_MESSAGE));
-    w->editb = tool(w, tools, "edit", i_edit, tr(MSG_EDIT_YOUR_MARKED_MESSAGE));
-    w->delb = tool(w, tools, "trash", i_del, tr(MSG_DELETE_YOUR_MARKED_MESSAGE));
-    w->reactb = tool(w, tools, "react", i_react, tr(MSG_REACT_TO_THE_MARKED_MESSAGE));
-    w->attachb = tool(w, tools, "attach", i_att, lx(LX_ATTACH_HELP));
-    w->inviteb = tool(w, tools, "invite", i_inv, tr(MSG_INVITE_SOMEONE_TO_THIS_ROOM));
-    w->infob = tool(w, tools, "info", i_info, tr(MSG_MEMBERS_AND_ROOM_SETTINGS));
-    w->leaveb = tool(w, tools, "leave", i_leave, tr(MSG_LEAVE_THIS_ROOM));
+    w->older = tool(w, tools, "up", tr(MSG_LOAD_20_OLDER_MESSAGES));
+    w->replyb = tool(w, tools, "reply", tr(MSG_REPLY_TO_THE_MARKED_MESSAGE));
+    w->editb = tool(w, tools, "edit", tr(MSG_EDIT_YOUR_MARKED_MESSAGE));
+    w->delb = tool(w, tools, "trash", tr(MSG_DELETE_YOUR_MARKED_MESSAGE));
+    w->reactb = tool(w, tools, "react", tr(MSG_REACT_TO_THE_MARKED_MESSAGE));
+    w->attachb = tool(w, tools, "attach", lx(LX_ATTACH_HELP));
+    w->inviteb = tool(w, tools, "invite", tr(MSG_INVITE_SOMEONE_TO_THIS_ROOM));
+    w->infob = tool(w, tools, "info", tr(MSG_MEMBERS_AND_ROOM_SETTINGS));
+    w->leaveb = tool(w, tools, "leave", tr(MSG_LEAVE_THIS_ROOM));
     gtk_box_pack_start(GTK_BOX(box), bar, FALSE, FALSE, 0);
 
     w->scroll = gtk_scrolled_window_new(NULL, NULL);

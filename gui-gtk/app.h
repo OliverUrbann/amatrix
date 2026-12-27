@@ -46,6 +46,8 @@ enum { ID_NONE, ID_ABOUT, ID_ICONIFY, ID_LOGOUT, ID_QUIT, ID_NEWCHAT, ID_NEWROOM
  * strings there), in the languages of the catalogs */
 enum { LX_SAVED, LX_DONE, LX_FORWARDED, LX_REPORTED, LX_INVITED, LX_BANNED, LX_KNOCKS, LX_NOTIFY_OK, LX_NOTIFY_NONE,
        LX_LINK_FAILED, LX_FILE_FAILED, LX_LOOK_HINT, LX_LOOK_MENU, LX_STORE_HINT, LX_ABOUT, LX_ATTACH_HELP, LX_OPEN, LX_MENU,
+       LX_B_NEWCHAT, LX_B_NEWROOM, LX_B_OLDER, LX_B_REPLY, LX_B_EDIT, LX_B_DELETE, LX_B_REACT, LX_B_ATTACH, LX_B_INVITE,
+       LX_B_INFO, LX_B_LEAVE,
        LX_LOGGED_OUT, N_LX };
 
 typedef struct {
@@ -281,14 +283,21 @@ void notify_event(const AmxEvent *e);
 void notify_close(const char *room);
 void iconify(void);
 void uniconify(void);
+void tray_show(void);
+void window_to_tray(GtkWidget *w);
+void window_back(GtkWidget *w, int minimized);
+void window_forget(GtkWidget *w);
 void tray_unread(int n);
 void tray_state(GString *o);
 int notify_here(void);
 int open_link(const char *url, GtkWidget *parent, int quiet);
 int open_path(const char *path, GtkWidget *parent);
 void clip_write(const char *text);
-GdkPixbuf *tool_icon(const char *name);            /* the Amiga client's picture */
-GtkWidget *icon_button(const char *amiga, const char *const *theme, const char *tip);
+cairo_surface_t *own_icon(const char *name, int size, int scale, unsigned ink);      /* icons.c */
+GtkWidget *icon_button(const char *art, const char *tip);
+const char *button_theme_icon(const char *art);
+void hold_for_names(GtkWidget *box);
+const char *name_shown(void);
 GdkPixbuf *app_icon(int size, int unread);
 GdkPixbuf *argb_pixbuf(const unsigned long *px, int w, int h);
 GdkPixbuf *placeholder(const char *id, const char *name, int size);

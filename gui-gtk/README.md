@@ -20,10 +20,15 @@ It does what the Amiga version does:
 - **Desktop:** notifications (a tap opens the chat), links and attachments open in the
   desktop's programs, drag and drop of files; *Iconify* leaves only an icon in the
   panel's tray (the Amiga's AppIcon), with a badge for unread messages: a tap brings
-  the windows back
+  the windows back. A window minimized with its own button goes there, too
 
 The room list has all menus at its menu button (or F10); a chat window shows only those
 about its room. The keys (Ctrl+N new chat, Ctrl+D search ...) work in every window.
+
+The buttons take the icons of the desktop's theme if it has one for each button of the
+row whose name means exactly the same (the list is in `desktop.c`), else all of them are
+our own (`icons.c`). Holding a button shows its
+name.
 
 A long press (or the right mouse button) on a room or a message opens its menu.
 

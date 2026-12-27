@@ -121,6 +121,18 @@ static const char *const lx_text[N_LX][7] = {
                          "Afbeelding of bestand versturen\n(of sleep bestanden naar het venster)",
                          "Skicka en bild eller fil\n(eller släpp filer på fönstret)" },
     [LX_MENU] = { "Menu", "Menü", "Menú", "Menu", "Menu", "Menu", "Meny" },
+    /* the names of the buttons with a picture (shown while a finger rests on one) */
+    [LX_B_NEWCHAT] = { "New chat", "Neuer Chat", "Nuevo chat", "Nouvelle discussion", "Nuova chat", "Nieuwe chat", "Ny chatt" },
+    [LX_B_NEWROOM] = { "New room", "Neuer Raum", "Nueva sala", "Nouveau salon", "Nuova stanza", "Nieuwe kamer", "Nytt rum" },
+    [LX_B_OLDER] = { "Older", "Ältere", "Anteriores", "Plus anciens", "Precedenti", "Ouder", "Äldre" },
+    [LX_B_REPLY] = { "Reply", "Antworten", "Responder", "Répondre", "Rispondi", "Beantwoorden", "Svara" },
+    [LX_B_EDIT] = { "Edit", "Bearbeiten", "Editar", "Modifier", "Modifica", "Bewerken", "Redigera" },
+    [LX_B_DELETE] = { "Delete", "Löschen", "Eliminar", "Supprimer", "Elimina", "Verwijderen", "Ta bort" },
+    [LX_B_REACT] = { "Reaction", "Reaktion", "Reacción", "Réaction", "Reazione", "Reactie", "Reaktion" },
+    [LX_B_ATTACH] = { "Attachment", "Anhang", "Adjunto", "Pièce jointe", "Allegato", "Bijlage", "Bilaga" },
+    [LX_B_INVITE] = { "Invite", "Einladen", "Invitar", "Inviter", "Invita", "Uitnodigen", "Bjud in" },
+    [LX_B_INFO] = { "Info", "Info", "Información", "Infos", "Info", "Info", "Info" },
+    [LX_B_LEAVE] = { "Leave", "Verlassen", "Salir", "Quitter", "Esci", "Verlaten", "Lämna" },
     [LX_OPEN] = { "Open", "Öffnen", "Abrir", "Ouvrir", "Apri", "Openen", "Öppna" },
     [LX_LOGGED_OUT] = { "Logged out.", "Abgemeldet.", "Sesión cerrada.", "Déconnecté.", "Disconnesso.", "Afgemeld.",
                         "Utloggad." },
@@ -1469,6 +1481,7 @@ static void build_main(int hide)
     gtk_window_set_default_size(GTK_WINDOW(win_main), 420, 640);
     gtk_window_set_role(GTK_WINDOW(win_main), "rooms");
     g_signal_connect(win_main, "delete-event", G_CALLBACK(main_closed), NULL);
+    window_to_tray(win_main);
     box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_container_add(GTK_CONTAINER(win_main), box);
     window_keys(win_main);
@@ -1512,10 +1525,9 @@ static void build_main(int hide)
     gtk_box_set_homogeneous(GTK_BOX(b), TRUE);
     g_object_set(b, "margin", 4, NULL);
     {
-        static const char *const none[] = { NULL }, *const i_menu[] = { "open-menu", "open-menu-symbolic", NULL };
         char *t1 = plain(tr(MSG_NEW_CHAT_2), 0), *t2 = plain(tr(MSG_NEW_ROOM_2), 0);
-        GtkWidget *c = reg("main.newchat", icon_button("newchat", none, t1)), *r = reg("main.newroom", icon_button("newroom", none, t2)),
-                  *m = reg("main.menu", icon_button("menu", i_menu, lx(LX_MENU)));
+        GtkWidget *c = reg("main.newchat", icon_button("newchat", t1)), *r = reg("main.newroom", icon_button("newroom", t2)),
+                  *m = reg("main.menu", icon_button("menu", lx(LX_MENU)));
         GtkAccelGroup *ag = gtk_accel_group_new();
         g_free(t1); g_free(t2);
         g_signal_connect(m, "clicked", G_CALLBACK(menu_button), NULL);
@@ -1528,6 +1540,7 @@ static void build_main(int hide)
         gtk_box_pack_start(GTK_BOX(b), c, TRUE, TRUE, 0);
         gtk_box_pack_start(GTK_BOX(b), r, TRUE, TRUE, 0);
         gtk_box_pack_start(GTK_BOX(b), m, TRUE, TRUE, 0);
+        hold_for_names(b);
     }
     gtk_box_pack_start(GTK_BOX(box), b, FALSE, FALSE, 0);
     txt_status = gtk_label_new("");
@@ -1592,8 +1605,7 @@ static int already_running(void)
 static gboolean show_signal(gpointer d)
 {
     (void)d;
-    uniconify();
-    gtk_window_present(GTK_WINDOW(win_main));
+    tray_show();
     return G_SOURCE_CONTINUE;
 }
 
