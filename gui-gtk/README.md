@@ -1,31 +1,38 @@
-# Amatrix für Linux (GTK 3)
+# Amatrix for Linux (GTK 3)
 
-Dieselbe Oberfläche wie die Amiga-Version (`gui/amatrix.c`), mit GTK-3-Bedienelementen
-und demselben Kern (`core/`, unverändert). Gedacht für ein Tablet: große Zeilen und
-Knöpfe, jedes Fenster füllt auf kleinen Bildschirmen (Breite ≤ 1024) den Arbeitsbereich.
+The same user interface as the Amiga version (`gui/amatrix.c`), with GTK 3 widgets
+and the same core (`core/`, unchanged). Made for a tablet: large rows and buttons,
+and on small screens (width ≤ 1024) every window fills the work area.
 
-## Bauen
+Unfinished: login, room list, reading and writing chats work; replies, edits,
+reactions, images, files and notifications are still missing.
+
+## Building
 
     make TARGET=native gtk          # -> build/native/gtk/amatrix-gtk
 
-Nötig: C-Compiler, `pkg-config`, GTK 3, OpenSSL, Python 3 (erzeugt die Texte aus den
-Katalogen). Alpine: `apk add build-base pkgconf gtk+3.0-dev openssl-dev python3`.
+Needs a C compiler, `pkg-config`, GTK 3, OpenSSL and Python 3 (which generates the
+texts from the catalogs). Alpine: `apk add build-base pkgconf gtk+3.0-dev openssl-dev python3`.
 Debian/Ubuntu: `apt install build-essential pkg-config libgtk-3-dev libssl-dev python3`.
 
-## Benutzen
+Ready-made builds for Alpine Linux (aarch64, musl) come from GitHub Actions
+(`.github/workflows/linux-gtk.yml`, `gui-gtk/alpine-build.sh`) as the pre-release
+`gtk-nightly`.
 
-Daten liegen in `~/.config/amatrix/Amatrix.prefs` (Server, Benutzer) und
-`~/.local/share/amatrix/Amatrix-<hash>/` (Schlüssel und Sitzung, wie auf dem Amiga).
-Die Sprache kommt aus `LANG` (die Amiga-Kataloge: de, en, es, fr, it, nl, sv).
+## Using
 
-Bildschirmtastatur (onboard): unter *Einstellungen → Fenster* „Andocken“ und
-„Arbeitsbereich verkleinern“ einschalten. Dann werden die Fenster über der Tastatur
-kleiner, und die Eingabezeile bleibt sichtbar.
+Settings are kept in `~/.config/amatrix/Amatrix.prefs` (server, user), keys and session
+in `~/.local/share/amatrix/Amatrix-<hash>/` (the same layout as on the Amiga).
+The language follows `LANG` (the Amiga catalogs: de, en, es, fr, it, nl, sv).
 
-## Test
+On-screen keyboard (onboard): under *Preferences → Window* switch on docking and
+"shrink work area". The windows then get smaller above the keyboard and the input
+line stays visible.
+
+## Testing
 
     tests/gtk/run_gtk.py [-v] [--keyboard] [--target asan]
 
-Unsichtbar unter Xvfb (800x1280, xfwm4) gegen ein privates Synapse; Prüfungen über den
-Test-Socket (`AMATRIX_TEST=<Pfad>`, nur dann aktiv), Bildschirmfotos in
-`build/native/gtk-shots/`.
+Runs invisibly under Xvfb (800x1280, xfwm4) against a private Synapse. The checks go
+through the test socket (`AMATRIX_TEST=<path>`, active only then); screenshots end up
+in `build/native/gtk-shots/`.

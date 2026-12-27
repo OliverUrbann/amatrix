@@ -36,13 +36,11 @@ jobs:
           short=$(git rev-parse --short HEAD)
           built=$(cat dist/amatrix-gtk/BUILT-ON)
           {
-            echo "**Unfertiger Entwicklungsstand** der Linux-Oberfläche (GTK 3) von Amatrix, automatisch gebaut aus dem Branch \`linux-gtk\`. Kein Release: Funktionen fehlen noch, Fehler sind zu erwarten."
+            echo "**Unfinished development build** of the Linux GUI (GTK 3) of Amatrix, built automatically from the \`linux-gtk\` branch. This is not a release: features are missing and bugs are to be expected."
             echo
-            echo "Unfinished development build of the Linux GUI (GTK 3), built automatically from the \`linux-gtk\` branch. Not a release."
-            echo
-            echo "- Stand / commit: $short, $(date -u '+%Y-%m-%d %H:%M UTC')"
-            echo "- Gebaut auf / built on: $built (musl)"
-            echo "- Prüfsumme / checksum: \`$(cut -d' ' -f1 dist/*.sha256)\`"
+            echo "- Commit: $short, built $(date -u '+%Y-%m-%d %H:%M UTC')"
+            echo "- Built on: $built (musl)"
+            echo "- SHA256: \`$(cut -d' ' -f1 dist/*.sha256)\`"
             echo
             echo '```'
             echo 'wget https://github.com/${{ github.repository }}/releases/download/gtk-nightly/amatrix-gtk-alpine-aarch64.tar.gz{,.sha256}'
@@ -50,13 +48,13 @@ jobs:
             echo './amatrix-gtk/amatrix-gtk'
             echo '```'
             echo
-            echo "Die Amiga-Versionen (AmigaOS 3, AmigaOS 4, MorphOS) stehen in den normalen Releases und auf Aminet."
+            echo "The Amiga versions (AmigaOS 3, AmigaOS 4, MorphOS) are on Aminet (comm/misc)."
           } > notes.md
           git tag -f gtk-nightly
           git push -f origin refs/tags/gtk-nightly
           if gh release view gtk-nightly >/dev/null 2>&1; then
-            gh release edit gtk-nightly --prerelease --latest=false --title "Linux GTK – Entwicklungsstand (nightly)" --notes-file notes.md
+            gh release edit gtk-nightly --prerelease --latest=false --title "Linux GTK – development build (nightly)" --notes-file notes.md
           else
-            gh release create gtk-nightly --prerelease --latest=false --verify-tag --title "Linux GTK – Entwicklungsstand (nightly)" --notes-file notes.md
+            gh release create gtk-nightly --prerelease --latest=false --verify-tag --title "Linux GTK – development build (nightly)" --notes-file notes.md
           fi
           gh release upload gtk-nightly dist/amatrix-gtk-alpine-aarch64.tar.gz dist/amatrix-gtk-alpine-aarch64.tar.gz.sha256 --clobber
