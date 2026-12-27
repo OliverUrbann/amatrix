@@ -1,0 +1,22 @@
+# The GTK client for Alpine Linux on aarch64 (musl), built natively on an ARM
+# runner in an Alpine container: the binary as an artifact, plus a start test
+# under Xvfb (the window opens, the test socket answers).
+name: linux-gtk
+
+on:
+  push:
+    branches: [linux-gtk, main]
+    paths: [gui-gtk/**, gui/richtext.*, gui/markdown.*, core/**, catalogs/**, tools/gtk_strings.py, tests/gtk/smoke.py, Makefile, .github/workflows/linux-gtk.yml]
+  workflow_dispatch:
+
+jobs:
+  alpine-aarch64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start test in Alpine
+        run: docker run --rm -v "$PWD":/src -w /src alpine:latest sh gui-gtk/alpine-build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amatrix-gtk-alpine-aarch64
+          path: dist/*.tar.gz
