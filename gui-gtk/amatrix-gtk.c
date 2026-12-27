@@ -614,6 +614,7 @@ static void show_unread_total(void)
     int i, total = 0;
     for (i = 0; i < n_rooms; i++) if (!rooms[i].invited && !is_muted(rooms[i].id)) total += rooms[i].unread;
     if (total == shown) return;
+    tray_unread(total);
     t = total ? g_strdup_printf("Amatrix (%d)", total) : g_strdup("Amatrix");
     gtk_window_set_title(GTK_WINDOW(win_main), t);
     g_free(t);
@@ -1136,12 +1137,7 @@ void do_action(int id, ChatWin *w, GtkWidget *parent)
         notice(parent, tr(MSG_ABOUT_AMATRIX_2), t);
         g_free(t);
         break;
-    case ID_ICONIFY: {
-        ChatWin *c;
-        for (c = chats; c; c = c->next) gtk_window_iconify(GTK_WINDOW(c->win));
-        gtk_window_iconify(GTK_WINDOW(win_main));
-        break;
-    }
+    case ID_ICONIFY: iconify(); break;
     case ID_QUIT: gtk_main_quit(); break;
     case ID_LOGOUT:
         if (A && my_user && request(parent, "Amatrix", tr(MSG_LOG_OUT_NO), tr(MSG_LOG_OUT_THIS_DEVICE_AND)) == 1 && A)
@@ -1481,7 +1477,7 @@ static void build_main(int hide)
     gtk_widget_hide(grp_space);
     gtk_widget_grab_focus(lst_rooms);                 /* not the filter: no on-screen keyboard at the start */
     show_unread_total();
-    if (opt_iconified || hide) gtk_window_iconify(GTK_WINDOW(win_main));
+    if (opt_iconified || hide) iconify();
     gtk_widget_show(win_main);
 }
 
@@ -1530,7 +1526,7 @@ static int already_running(void)
 static gboolean show_signal(gpointer d)
 {
     (void)d;
-    gtk_window_deiconify(GTK_WINDOW(win_main));
+    uniconify();
     gtk_window_present(GTK_WINDOW(win_main));
     return G_SOURCE_CONTINUE;
 }

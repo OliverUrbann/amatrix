@@ -5,6 +5,7 @@
 #include "app.h"
 #include <glib/gstdio.h>
 #include <gio/gio.h>
+#include <gtk/gtkx.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -317,6 +318,165 @@ GdkPixbuf *placeholder(const char *id, const char *name, int size)
     return r;
 }
 
+/* ---------------------------------------------------------------- iconified: the icon in the panel
+ * What the AppIcon is on the Amiga: all windows go, an icon stays, with a
+ * badge for unread messages.  It is a tray icon (GtkStatusIcon: deprecated in
+ * GTK 3, but the one kind every panel shows); without a tray the windows are
+ * minimized instead. */
+
+G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+static GtkStatusIcon *tray;
+static int iconified, tray_new;
+static GSList *hidden;                                /* the windows to bring back */
+
+static int tray_here(void) { return tray && gtk_status_icon_is_embedded(tray); }
+
+static void forget_window(gpointer d, GObject *w) { (void)d; hidden = g_slist_remove(hidden, w); }
+
+static void hide_windows(void)
+{
+    GList *tl = gtk_window_list_toplevels(), *l;
+    for (l = tl; l; l = l->next) {
+        int x, y;
+        if (gtk_window_get_window_type(l->data) != GTK_WINDOW_TOPLEVEL || GTK_IS_PLUG(l->data) /* the icon itself */ || !gtk_widget_get_visible(l->data)) continue;
+        gtk_window_get_position(l->data, &x, &y);
+        g_object_set_data(l->data, "x", GINT_TO_POINTER(x));
+        g_object_set_data(l->data, "y", GINT_TO_POINTER(y));
+        hidden = g_slist_prepend(hidden, l->data);
+        g_object_weak_ref(l->data, forget_window, NULL);
+        gtk_widget_hide(l->data);
+    }
+    g_list_free(tl);
+}
+
+static void bring_back(int minimized)
+{
+    while (hidden) {
+        GtkWidget *w = hidden->data;
+        hidden = g_slist_delete_link(hidden, hidden);
+        g_object_weak_unref(G_OBJECT(w), forget_window, NULL);
+        gtk_window_move(GTK_WINDOW(w), GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "x")), GPOINTER_TO_INT(g_object_get_data(G_OBJECT(w), "y")));
+        if (minimized) gtk_window_iconify(GTK_WINDOW(w)); else gtk_window_deiconify(GTK_WINDOW(w));
+        gtk_widget_show(w);
+    }
+}
+
+void iconify(void)
+{
+    ChatWin *c;
+    if (hidden || gtk_grab_get_current()) return;  /* (a requester waits for an answer) */
+    iconified = 1;
+    if (tray_here()) { hide_windows(); return; }
+    for (c = chats; c; c = c->next) gtk_window_iconify(GTK_WINDOW(c->win));
+    gtk_window_iconify(GTK_WINDOW(win_main));
+}
+
+void uniconify(void)
+{
+    ChatWin *c;
+    if (iconified && !hidden) for (c = chats; c; c = c->next) gtk_window_deiconify(GTK_WINDOW(c->win));
+    iconified = 0;
+    bring_back(0);
+    gtk_window_deiconify(GTK_WINDOW(win_main));
+}
+
+/* the panel came (after our start) or went: never without windows and icon */
+static void tray_embedded(GObject *o, GParamSpec *p, gpointer d)
+{
+    (void)o; (void)p; (void)d;
+    if (!iconified) return;
+    if (tray_here() && !hidden) {
+        GdkWindow *g = gtk_widget_get_window(win_main);
+        if (g && gdk_window_get_state(g) & GDK_WINDOW_STATE_ICONIFIED) hide_windows();
+        else iconified = 0;                           /* brought back from the task bar meanwhile */
+    }
+    else if (!tray_here() && hidden) bring_back(1);
+}
+
+static gboolean tray_size(GtkStatusIcon *t, int size, gpointer d)
+{
+    GdkPixbuf *p = app_icon(CLAMP(size, 16, 48), tray_new);
+    (void)d;
+    gtk_status_icon_set_from_pixbuf(t, p);
+    g_object_unref(p);
+    return TRUE;
+}
+
+/* all windows; in front the list, or an open chat with something new */
+static void tray_show(void)
+{
+    ChatWin *c, *news = NULL;
+    for (c = chats; c; c = c->next) {
+        const Room *r = room_by_id(c->room_id);
+        if (r && r->unread && !c->thread_root) news = c;
+    }
+    uniconify();
+    gtk_window_present(GTK_WINDOW(win_main));
+    if (news) gtk_window_present(GTK_WINDOW(news->win));
+}
+
+static void tray_clicked(GtkStatusIcon *t, gpointer d)
+{
+    GList *tl = gtk_window_list_toplevels(), *l;
+    int active = 0;
+    (void)t; (void)d;
+    for (l = tl; l; l = l->next) if (gtk_window_is_active(l->data)) active = 1;
+    g_list_free(tl);
+    if (active && !iconified) iconify();
+    else tray_show();
+}
+
+static void tray_menu(GtkStatusIcon *t, guint button, guint time, gpointer d)
+{
+    GtkWidget *m = gtk_menu_new(), *i;
+    char *s;
+    (void)d;
+    i = gtk_menu_item_new_with_label(iconified ? lx(LX_OPEN) : tr(MSG_ICONIFY));
+    g_signal_connect(i, "activate", iconified ? G_CALLBACK(tray_show) : G_CALLBACK(iconify), NULL);
+    gtk_menu_shell_append(GTK_MENU_SHELL(m), i);
+    s = plain(tr(MSG_QUIT), 0);
+    i = gtk_menu_item_new_with_label(s);
+    g_free(s);
+    g_signal_connect(i, "activate", G_CALLBACK(gtk_main_quit), NULL);
+    gtk_menu_shell_append(GTK_MENU_SHELL(m), i);
+    gtk_widget_show_all(m);
+    g_signal_connect(m, "selection-done", G_CALLBACK(gtk_widget_destroy), NULL);
+    gtk_menu_popup(GTK_MENU(m), NULL, NULL, gtk_status_icon_position_menu, t, button, time);
+}
+
+void tray_unread(int n)
+{
+    char *t = n ? g_strdup_printf("Amatrix (%d)", n) : g_strdup("Amatrix");
+    if (!tray) { g_free(t); return; }
+    gtk_status_icon_set_tooltip_text(tray, t);
+    g_free(t);
+    if (tray_new == (n > 0)) return;
+    tray_new = n > 0;
+    tray_size(tray, gtk_status_icon_get_size(tray), NULL);
+}
+
+static void tray_init(void)
+{
+    tray = gtk_status_icon_new();
+    gtk_status_icon_set_title(tray, "Amatrix");
+    gtk_status_icon_set_name(tray, "amatrix");
+    gtk_status_icon_set_tooltip_text(tray, "Amatrix");
+    tray_size(tray, 24, NULL);
+    g_signal_connect(tray, "size-changed", G_CALLBACK(tray_size), NULL);
+    g_signal_connect(tray, "activate", G_CALLBACK(tray_clicked), NULL);
+    g_signal_connect(tray, "popup-menu", G_CALLBACK(tray_menu), NULL);
+    g_signal_connect(tray, "notify::embedded", G_CALLBACK(tray_embedded), NULL);
+}
+
+/* for the test: in the tray? iconified? unread badge? where */
+void tray_state(GString *o)
+{
+    GdkRectangle r = { 0, 0, 0, 0 };
+    if (tray_here()) gtk_status_icon_get_geometry(tray, NULL, &r, NULL);
+    g_string_append_printf(o, "%d %d %d %d %d", tray_here(), iconified, tray_new, r.x + r.width / 2, r.y + r.height / 2);
+}
+G_GNUC_END_IGNORE_DEPRECATIONS
+
 void desktop_init(void)
 {
     GList *icons = NULL;
@@ -326,6 +486,7 @@ void desktop_init(void)
     gtk_window_set_default_icon_list(icons);
     g_list_free_full(icons, g_object_unref);
     empty_open_dir();
+    tray_init();
     g_bus_get(G_BUS_TYPE_SESSION, NULL, got_bus, NULL);
 }
 

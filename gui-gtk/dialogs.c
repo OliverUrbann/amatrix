@@ -202,7 +202,9 @@ static GtkWidget *new_window(const char *name, const char *title, int w, int h, 
 
 void show_window(GtkWidget *win)
 {
-    GtkWidget *over = active_window();
+    GtkWidget *over;
+    uniconify();
+    over = active_window();
     if (over == win) over = win_main;
     gtk_widget_show_all(gtk_bin_get_child(GTK_BIN(win)));
     if (!gtk_widget_get_visible(win)) {

@@ -18,7 +18,9 @@ It does what the Amiga version does:
 - **Account:** profile, sessions, password, security key and key backup, passphrase
   for the local data, search (encrypted rooms too), keywords, ignored users
 - **Desktop:** notifications (a tap opens the chat), links and attachments open in the
-  desktop's programs, drag and drop of files
+  desktop's programs, drag and drop of files; *Iconify* leaves only an icon in the
+  panel's tray (the Amiga's AppIcon), with a badge for unread messages: a tap brings
+  the windows back
 
 A long press (or the right mouse button) on a room or a message opens its menu.
 
@@ -66,7 +68,7 @@ line stays visible.
     tests/gtk/run_gtk.py [-v] [--part shared|own] [--target asan]
 
 Runs invisibly under Xvfb (800x1280, xfwm4) against a private Synapse, with a
-stand-in for the notification service. *shared* is the scenario of the Amiga GUI
+stand-in for the notification service and a tray (`stalonetray`). *shared* is the scenario of the Amiga GUI
 test (`tests/gui/run_gui.py`), check for check: the test socket
 (`AMATRIX_TEST=<path>`, active only then) takes the commands of the Amiga client's
 ARexx port. *own* tests what is different here: small screen, on-screen keyboard,

@@ -174,7 +174,9 @@ class GtkClient:
         """sanitizer reports and GTK criticals in the client's output"""
         out = open(self.outfile, errors="replace").read().splitlines() if os.path.exists(self.outfile) else []
         san = [l for l in out if ("AddressSanitizer" in l or "runtime error" in l) and "third_party/libolm" not in l]
-        return san, [l for l in out if ("CRITICAL" in l or "WARNING" in l) and "Locale not supported" not in l]
+        return san, [l for l in out if ("CRITICAL" in l or "WARNING" in l) and "Locale not supported" not in l
+                     # GTK's own, once, when the tray takes the icon
+                     and "gdk_window_thaw_toplevel_updates" not in l]
 
 
 class ShortSleeps:

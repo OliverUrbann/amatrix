@@ -266,7 +266,7 @@ enum { C_WINDOWS, C_SETTINGS, C_FOCUS, C_LISTBOX, C_OPENCHAT, C_SAY, C_ACCEPT, C
        C_UNLOCK, C_CHATSTATUS, C_CLOSECHAT, C_STOREPASS, C_FIRSTLINE, C_QUIT, C_HIDE,
        /* only here */
        C_LOGIN, C_WGET, C_WSET, C_WCLICK, C_WSEL, C_WLIST, C_MENU, C_ANSWER, C_GEOM, C_SCROLLPOS, C_SCROLLTOP, C_LINKPOS,
-       C_ROWPOS, C_ALIVE, C_BUSY };
+       C_ROWPOS, C_ALIVE, C_BUSY, C_TRAY };
 static const struct { const char *name, *args; int id; } cmds[] = {
     { "WINDOWS", "", C_WINDOWS }, { "SETTINGS", "PAGE/N", C_SETTINGS }, { "FOCUS", "WHAT/A", C_FOCUS },
     { "ROOMLISTBOX", "", C_LISTBOX }, { "OPENCHAT", "ROOM/F", C_OPENCHAT }, { "SAY", "ROOM/A,TEXT/A/F", C_SAY },
@@ -305,7 +305,7 @@ static const struct { const char *name, *args; int id; } cmds[] = {
     { "WCLICK", "NAME/A", C_WCLICK }, { "WSEL", "NAME/A,N/N/A", C_WSEL }, { "WLIST", "NAME/A", C_WLIST },
     { "MENU", "ROOM/A,ITEM/A/F", C_MENU }, { "ANSWER", "N/N/A", C_ANSWER }, { "GEOM", "WHAT/F", C_GEOM },
     { "SCROLLPOS", "ROOM/F", C_SCROLLPOS }, { "SCROLLTOP", "ROOM/F", C_SCROLLTOP }, { "LINKPOS", "ROOM/A,N/N/A", C_LINKPOS },
-    { "ROWPOS", "ROOM/A,TEXT/F", C_ROWPOS }, { "ALIVE", "", C_ALIVE }, { "BUSY", "ROOM/F", C_BUSY },
+    { "ROWPOS", "ROOM/A,TEXT/F", C_ROWPOS }, { "ALIVE", "", C_ALIVE }, { "TRAY", "", C_TRAY }, { "BUSY", "ROOM/F", C_BUSY },
 };
 
 static int run(int id, char **a, GString *o)
@@ -337,6 +337,7 @@ static int run(int id, char **a, GString *o)
 
     switch (id) {
     case C_ALIVE: break;
+    case C_TRAY: tray_state(o); break;
     case C_WINDOWS: {
         GList *tl = gtk_window_list_toplevels(), *x;
         for (x = tl; x; x = x->next)
@@ -375,7 +376,7 @@ static int run(int id, char **a, GString *o)
         GtkListBoxRow *row;
         if (!r) return 5;
         if (r->invited) return 10;
-        gtk_window_deiconify(GTK_WINDOW(win_main));
+        uniconify();
         select_room(r->id);
         row = gtk_list_box_get_selected_row(GTK_LIST_BOX(lst_rooms));
         if (row) g_signal_emit_by_name(lst_rooms, "row-activated", row);      /* as a tap on its row */

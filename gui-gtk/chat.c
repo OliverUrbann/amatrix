@@ -1455,13 +1455,20 @@ static void note_newest(ChatWin *w, const AmxEvent *e)
     set_str(&w->last_event, e->event_id);
 }
 
+/* nobody reads in a minimized window, or while Amatrix is only an icon in the tray */
+static int on_screen(ChatWin *w)
+{
+    GdkWindow *g = gtk_widget_get_window(w->win);
+    return g && gtk_widget_get_visible(w->win) && !(gdk_window_get_state(g) & GDK_WINDOW_STATE_ICONIFIED);
+}
+
 /* once per round: open chat windows are read up to their newest message */
 void send_read_markers(void)
 {
     ChatWin *w;
     for (w = chats; w; w = w->next) {
         const Room *r = room_by_id(w->room_id);
-        if (!w->last_event || w->loading || w->preview) continue;
+        if (!w->last_event || w->loading || w->preview || !on_screen(w)) continue;
         if (w->marked_read && !strcmp(w->marked_read, w->last_event) && (!(r && r->unread) || w->mark_pending)) continue;
         amx_async_mark_read(A, w->room_id, w->last_event, TAG_READ);
         set_str(&w->marked_read, w->last_event);
@@ -2375,6 +2382,13 @@ static gboolean chat_delete(GtkWidget *win, GdkEvent *e, gpointer d)
     return TRUE;
 }
 
+static gboolean chat_state(GtkWidget *win, GdkEventWindowState *e, gpointer d)      /* back on screen: read now */
+{
+    (void)win; (void)d;
+    if (A && !(e->new_window_state & (GDK_WINDOW_STATE_ICONIFIED | GDK_WINDOW_STATE_WITHDRAWN))) send_read_markers();
+    return FALSE;
+}
+
 static gboolean chat_focus(GtkWidget *win, GdkEvent *e, gpointer d)
 {
     ChatWin *w = d;
@@ -2414,6 +2428,7 @@ void open_chat_ex(const char *room_id, const char *thread_root, const char *prev
     GtkGesture *g;
     int k;
     if (!A || (r && r->is_space && !w) || (r && r->invited)) return;        /* a space has no messages to show */
+    uniconify();
     if (!thread_root) { notify_close(room_id); select_room(room_id); }
     if (w) { gtk_window_deiconify(GTK_WINDOW(w->win)); gtk_window_present(GTK_WINDOW(w->win)); last_chat = w; return; }
     w = g_new0(ChatWin, 1);
@@ -2443,6 +2458,7 @@ void open_chat_ex(const char *room_id, const char *thread_root, const char *prev
     gtk_window_set_icon(GTK_WINDOW(w->win), NULL);
     g_signal_connect(w->win, "delete-event", G_CALLBACK(chat_delete), w);
     g_signal_connect(w->win, "focus-in-event", G_CALLBACK(chat_focus), w);
+    g_signal_connect(w->win, "window-state-event", G_CALLBACK(chat_state), w);
     box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_container_add(GTK_CONTAINER(w->win), box);
     gtk_box_pack_start(GTK_BOX(box), make_menubar(w->win, w, &w->menu), FALSE, FALSE, 0);

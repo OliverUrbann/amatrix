@@ -227,6 +227,59 @@ async def own_scenario(ctx, cl, srv, me):
         return not cl.notifications()["open"]
     check(await cl.until(cleared, 20), "read: the notification is taken away")
 
+    # ---- iconify: with a tray, all windows go and its icon stays (the AppIcon)
+    async def tray():
+        return geometry(await val("TRAY"))             # in the tray, iconified, unread badge, x, y
+
+    def windows():                                     # the client's windows, minimized ones not counted
+        ids = [i.strip() for i in x11("xprop", "-root", "_NET_CLIENT_LIST").split("#")[-1].split(",") if "0x" in i]
+        props = [x11("xprop", "-id", i, "WM_CLASS", "_NET_WM_STATE") for i in ids]
+        return [p_ for p_ in props if "amatrix-gtk" in p_ and "_HIDDEN" not in p_]
+    check((await tray())[0] == 0, "no tray: no icon")
+    await cl.rexx("HIDE")
+    await asyncio.sleep(1)
+    check(not windows(), "no tray: iconify minimizes all windows")
+    await cl.rexx("OPENCHAT Alice")
+    await asyncio.sleep(1)
+    check(windows(), "and opening a chat brings them back")
+    panel = subprocess.Popen(["stalonetray", "--geometry", "3x1+600+0", "--icon-size", "24", "--sticky"], env=cl.env,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    async def embedded(want=1):
+        return (await tray())[0] == want
+    check(await cl.until(embedded, 20), "a tray appears: the icon goes into it")
+    before = len(windows())
+    await cl.rexx("MENU - Ikonifizieren")
+    await asyncio.sleep(1)
+    t = await tray()
+    check(before >= 2 and t[1] == 1 and not windows(),
+          f"iconified: all {before} windows gone, the icon stays ({t})")
+    await p.send(dm, "Bist du da?")
+
+    async def badge():
+        return (await tray())[2] == 1
+    check(await cl.until(badge, 30), "an unread message: the icon with the badge")
+    await cl.shot("o08-tray")
+    mouse(t[3], t[4])
+    await asyncio.sleep(1.5)
+    check((await tray())[1] == 0 and len(windows()) == before, f"a tap on the icon: the windows are back ({len(windows())} of {before})")
+    front = subprocess.run(["xdotool", "getactivewindow", "getwindowname"], env=cl.env, capture_output=True, text=True).stdout.strip()
+    check(front == "Alice", f"in front the chat with the new message ({front!r})")
+    await cl.rexx("OPENCHAT Alice")
+
+    async def no_badge():
+        return (await tray())[2] == 0
+    check(await cl.until(no_badge, 30), "read: the icon without the badge again")
+    await cl.rexx("HIDE")
+    await asyncio.sleep(1)
+    panel.terminate()
+
+    async def not_stranded():
+        return subprocess.run(["xdotool", "search", "--name", "^Alice$"], env=cl.env, capture_output=True).stdout and await embedded(0)
+    check(await cl.until(not_stranded, 20), "the tray goes away while iconified: the windows are in the task bar again")
+    await cl.rexx("OPENCHAT Alice")
+    await asyncio.sleep(1)
+
     # ---- dialogs through their widgets and the menus
     rc, _r = await cl.rexx("MENU - Neuer Raum")
     check(rc == "0" and await val("WGET newroom") == "1", "menu 'Neuer Raum' opens its window")
@@ -278,7 +331,7 @@ async def own_scenario(ctx, cl, srv, me):
     check(v, f"room list back after the restart ({v!r})")
     check("Anmelden" not in await val("WINDOWS"), "no login window after the restart")
     await cl.rexx("OPENCHAT Alice")
-    v = await when("LASTLINE Alice", lambda r: "Klingelt" in r)
+    v = await when("LASTLINE Alice", lambda r: "Bist du da?" in r)
     check(v and ("AM" in v or "PM" in v), f"the changed setting is still there ({v!r})")
 
     # ---- log out: back to the login window, nothing of the account left
