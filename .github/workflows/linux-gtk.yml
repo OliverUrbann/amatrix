@@ -1,6 +1,7 @@
 # The GTK client for Alpine Linux on aarch64 (musl), built natively on an ARM
-# runner in an Alpine container: the binary as an artifact, plus a start test
-# under Xvfb (the window opens, the test socket answers).
+# runner in an Alpine container, with a start test under Xvfb (the window
+# opens, the test socket answers).  A push to linux-gtk also refreshes the
+# pre-release "gtk-nightly" (fixed download address, never "Latest").
 name: linux-gtk
 
 on:
@@ -9,9 +10,15 @@ on:
     paths: [gui-gtk/**, gui/richtext.*, gui/markdown.*, core/**, catalogs/**, tools/gtk_strings.py, tests/gtk/smoke.py, Makefile, .github/workflows/linux-gtk.yml]
   workflow_dispatch:
 
+concurrency:
+  group: linux-gtk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   alpine-aarch64:
     runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - name: Build and start test in Alpine
@@ -19,4 +26,37 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: amatrix-gtk-alpine-aarch64
-          path: dist/*.tar.gz
+          path: dist/*.tar.gz*
+      - name: Refresh the gtk-nightly pre-release
+        if: github.ref == 'refs/heads/linux-gtk'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          short=$(git rev-parse --short HEAD)
+          built=$(cat dist/amatrix-gtk/BUILT-ON)
+          {
+            echo "**Unfertiger Entwicklungsstand** der Linux-Oberfläche (GTK 3) von Amatrix, automatisch gebaut aus dem Branch \`linux-gtk\`. Kein Release: Funktionen fehlen noch, Fehler sind zu erwarten."
+            echo
+            echo "Unfinished development build of the Linux GUI (GTK 3), built automatically from the \`linux-gtk\` branch. Not a release."
+            echo
+            echo "- Stand / commit: $short, $(date -u '+%Y-%m-%d %H:%M UTC')"
+            echo "- Gebaut auf / built on: $built (musl)"
+            echo "- Prüfsumme / checksum: \`$(cut -d' ' -f1 dist/*.sha256)\`"
+            echo
+            echo '```'
+            echo 'wget https://github.com/${{ github.repository }}/releases/download/gtk-nightly/amatrix-gtk-alpine-aarch64.tar.gz{,.sha256}'
+            echo 'sha256sum -c amatrix-gtk-alpine-aarch64.tar.gz.sha256 && tar xzf amatrix-gtk-alpine-aarch64.tar.gz'
+            echo './amatrix-gtk/amatrix-gtk'
+            echo '```'
+            echo
+            echo "Die Amiga-Versionen (AmigaOS 3, AmigaOS 4, MorphOS) stehen in den normalen Releases und auf Aminet."
+          } > notes.md
+          git tag -f gtk-nightly
+          git push -f origin refs/tags/gtk-nightly
+          if gh release view gtk-nightly >/dev/null 2>&1; then
+            gh release edit gtk-nightly --prerelease --latest=false --title "Linux GTK – Entwicklungsstand (nightly)" --notes-file notes.md
+          else
+            gh release create gtk-nightly --prerelease --latest=false --verify-tag --title "Linux GTK – Entwicklungsstand (nightly)" --notes-file notes.md
+          fi
+          gh release upload gtk-nightly dist/amatrix-gtk-alpine-aarch64.tar.gz dist/amatrix-gtk-alpine-aarch64.tar.gz.sha256 --clobber
