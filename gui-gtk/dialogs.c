@@ -105,6 +105,10 @@ static GtkWidget *file_dialog(GtkWidget *parent, const char *title, GtkFileChoos
         last_dir = g_strdup(dl && g_file_test(dl, G_FILE_TEST_IS_DIR) ? dl : g_get_home_dir());
     }
     gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(d), last_dir);
+    if (small_screen()) {                             /* it remembers its size and may be wider than the screen */
+        gtk_window_set_type_hint(GTK_WINDOW(d), GDK_WINDOW_TYPE_HINT_NORMAL);
+        gtk_window_maximize(GTK_WINDOW(d));
+    }
     return d;
 }
 

@@ -143,7 +143,8 @@ static void geom(GtkWidget *win, GtkWidget *inner, GString *o)
 {
     int x, y, w, h, ix = 0, iy = 0;
     GtkAllocation a;
-    gtk_window_get_position(GTK_WINDOW(win), &x, &y);
+    if (gtk_widget_get_window(win)) gdk_window_get_origin(gtk_widget_get_window(win), &x, &y);   /* without the title bar */
+    else gtk_window_get_position(GTK_WINDOW(win), &x, &y);
     gtk_window_get_size(GTK_WINDOW(win), &w, &h);
     g_string_append_printf(o, "%d %d %d %d", x, y, w, h);
     if (inner && gtk_widget_translate_coordinates(inner, win, 0, 0, &ix, &iy)) {
@@ -803,6 +804,7 @@ static int run(int id, char **a, GString *o)
     case C_ANSWER: test_answer = n0; break;
     case C_GEOM:
         if (!strcmp(a0, "main")) geom(win_main, NULL, o);
+        else if (!strncmp(a0, "attach ", 7) && chat_of(a0 + 7)) geom(chat_of(a0 + 7)->win, chat_of(a0 + 7)->attachb, o);
         else if (w) geom(w->win, w->entry, o);
         else if (wid(a0) && GTK_IS_WINDOW(wid(a0))) geom(wid(a0), NULL, o);
         else if (wid(a0)) geom(gtk_widget_get_toplevel(wid(a0)), wid(a0), o);
@@ -821,6 +823,7 @@ static int run(int id, char **a, GString *o)
             if (m->kind != ROW_MSG || !m->coded || !strstr(m->coded, a1)) continue;
             gdk_window_get_origin(gtk_widget_get_window(m->row), &ox, &oy);
             gtk_widget_get_allocation(m->row, &al);
+            if (!gtk_widget_get_has_window(m->row)) { ox += al.x; oy += al.y; }
             g_string_append_printf(o, "%d %d %d %d", ox, oy, al.width, al.height);
             return 0;
         }

@@ -2283,7 +2283,7 @@ static void msg_activated(GtkListBox *l, GtkListBoxRow *row, gpointer d)
     mark_msg(w, m == w->marked ? NULL : m);
 }
 
-static void msg_popup(ChatWin *w, double y)
+static void msg_popup(GtkGesture *g, ChatWin *w, double y)
 {
     static const int ids[] = { ID_REPLY, ID_EDIT, ID_DELETE, ID_REACT, 0, ID_QUOTE, ID_FWD, ID_COPY, ID_COPYLINK, ID_PIN,
                                ID_EDITHIST, ID_REPORT, 0, ID_P_DM, ID_P_INFO, ID_P_MENTION, ID_P_IGNORE, -1 };
@@ -2291,20 +2291,20 @@ static void msg_popup(ChatWin *w, double y)
     Msg *m = row ? g_object_get_data(G_OBJECT(row), "msg") : NULL;
     if (!m || m->kind != ROW_MSG) return;
     mark_msg(w, m);
-    gtk_menu_popup_at_pointer(GTK_MENU(make_popup(ids, w, w->win)), NULL);
+    popup_menu(make_popup(ids, w, w->win), g);
 }
 
 static void msg_long_press(GtkGesture *g, double x, double y, gpointer d)
 {
     (void)x;
     gtk_gesture_set_state(g, GTK_EVENT_SEQUENCE_CLAIMED);
-    msg_popup(d, y);
+    msg_popup(g, d, y);
 }
 
 static void msg_right_press(GtkGesture *g, int n, double x, double y, gpointer d)
 {
-    (void)g; (void)n; (void)x;
-    msg_popup(d, y);
+    (void)n; (void)x;
+    msg_popup(g, d, y);
 }
 
 static gboolean input_key(GtkWidget *e, GdkEventKey *k, gpointer d)

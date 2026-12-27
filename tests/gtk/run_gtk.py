@@ -146,6 +146,57 @@ async def own_scenario(ctx, cl, srv, me):
         return os.path.exists(cl.opened) and "https://example.org/a_b?x=1&y=2" in open(cl.opened).read().split()
     check(await cl.until(browser, 10), f"a tap on the link opens it in the browser ({pos})")
 
+    # ---- long press and right click: the menus of a message and a room
+    async def xdo(*a):
+        subprocess.run(["xdotool", *map(str, a)], env=cl.env)
+        await asyncio.sleep(0.4)
+
+    def x11(*a):
+        return subprocess.run(a[:1] + ("-display", DISPLAY) + a[1:], capture_output=True, text=True).stdout
+
+    def menus():                                       # how many menus are open
+        ids = [l.split()[0] for l in x11("xwininfo", "-root", "-children").splitlines() if l.strip().startswith("0x")]
+        return sum("_MENU" in x11("xprop", "-id", i, "_NET_WM_WINDOW_TYPE") and "IsViewable" in x11("xwininfo", "-id", i)
+                   for i in ids)
+    x, y, w_, h_ = geometry(await val("ROWPOS Alice nett"))
+    await xdo("mousemove", x + 20, y + h_ // 2, "click", 3)
+    check(menus() == 1, f"right click on a message: its menu ({menus()})")
+    await xdo("key", "Escape")
+    await xdo("mousemove", x + 20, y + h_ // 2, "mousedown", 1)
+    await asyncio.sleep(1.2)
+    await xdo("mouseup", 1)
+    check(menus() == 1, f"long press on a message: its menu, still open after lifting the finger ({menus()})")
+    await xdo("key", "Escape")
+    check(menus() == 0, "Escape closes it")
+
+    # ---- sending a file: the chooser fits on the screen; drag and drop
+    upload = os.path.join(cl.home, "Einkauf.txt")
+    with open(upload, "w") as f:
+        f.write("Kuchen\n")
+    gx = geometry(await val("GEOM attach Alice"))
+    await xdo("mousemove", gx[0] + gx[4] + gx[6] // 2, gx[1] + gx[5] + gx[7] // 2, "click", 1)
+    await asyncio.sleep(1.5)
+    out = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", "Bild oder Datei senden", "getwindowgeometry"],
+                         env=cl.env, capture_output=True, text=True).stdout
+    size = [int(v) for v in out.split("Geometry:")[-1].strip().split("x")] if "Geometry:" in out else [9999, 9999]
+    check(size[0] <= W and size[1] <= H, f"the file chooser fits on the screen ({size})")
+    await cl.shot("o05-chooser")
+    await xdo("key", "ctrl+l")
+    await xdo("type", upload)
+    await asyncio.sleep(0.6)
+    await xdo("key", "Return")
+    check(await when("LASTLINE Alice", lambda r: "Einkauf.txt" in r, 30), "file chosen and sent")
+    drop = os.path.join(cl.home, "Gezogen.txt")
+    shutil.copy(upload, drop)
+    src = subprocess.Popen([GI_PY, os.path.join(HERE, "fake_files.py"), drop, "300", "700"], env=cl.env)
+    await asyncio.sleep(1.5)
+    await xdo("mousemove", 350, 740, "mousedown", 1)
+    for px, py in ((360, 700), (380, 600), (390, 500), (400, 450), (400, 440)):
+        await xdo("mousemove", px, py)
+    await xdo("mouseup", 1)
+    check(await when("LASTLINE Alice", lambda r: "Gezogen.txt" in r, 30), "a file dropped on the window is sent")
+    src.terminate()
+
     # ---- small screen: windows fill it, input inside
     g = await val("GEOM Alice")
     gx = geometry(g)

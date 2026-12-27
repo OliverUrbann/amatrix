@@ -1358,28 +1358,52 @@ static void button_action(GtkWidget *b, gpointer id)
     if (my_user) do_action(GPOINTER_TO_INT(id), current_chat(), win_main);
 }
 
-static void room_popup(double y, GtkWidget *l)
+/* Lifting the finger (or the button) after a long press must not close the
+ * menu it opened: a release without a press before it is not for the menu. */
+static gboolean menu_pressed(GtkWidget *m, GdkEvent *e, gpointer d)
+{
+    (void)e; (void)d;
+    g_object_set_data(G_OBJECT(m), "pressed", GINT_TO_POINTER(1));
+    return FALSE;
+}
+
+static gboolean menu_released(GtkWidget *m, GdkEvent *e, gpointer d)
+{
+    (void)e; (void)d;
+    return g_object_get_data(G_OBJECT(m), "pressed") == NULL;
+}
+
+/* a context menu for a right click or a long press */
+void popup_menu(GtkWidget *menu, GtkGesture *g)
+{
+    if (GTK_IS_GESTURE_LONG_PRESS(g)) {
+        g_signal_connect(menu, "button-press-event", G_CALLBACK(menu_pressed), NULL);
+        g_signal_connect(menu, "button-release-event", G_CALLBACK(menu_released), NULL);
+    }
+    /* (a long press comes from a timer: no current event) */
+    gtk_menu_popup_at_pointer(GTK_MENU(menu), gtk_gesture_get_last_event(g, gtk_gesture_get_last_updated_sequence(g)));
+}
+
+static void room_popup(GtkGesture *g, double y, GtkWidget *l)
 {
     static const int ids[] = { ID_INFO, ID_MUTE, ID_FAV, ID_LOWPRIO, 0, ID_LEAVE, -1 };
     GtkListBoxRow *row = gtk_list_box_get_row_at_y(GTK_LIST_BOX(l), (int)y);
-    GtkWidget *m;
     if (!row) return;
     gtk_list_box_select_row(GTK_LIST_BOX(l), row);
-    m = make_popup(ids, NULL, win_main);
-    gtk_menu_popup_at_widget(GTK_MENU(m), GTK_WIDGET(row), GDK_GRAVITY_SOUTH, GDK_GRAVITY_NORTH, NULL);
+    popup_menu(make_popup(ids, NULL, win_main), g);
 }
 
 static void room_long_press(GtkGesture *g, double x, double y, gpointer l)
 {
     (void)x;
     gtk_gesture_set_state(g, GTK_EVENT_SEQUENCE_CLAIMED);
-    room_popup(y, l);
+    room_popup(g, y, l);
 }
 
 static void room_right_press(GtkGesture *g, int n, double x, double y, gpointer l)
 {
-    (void)g; (void)n; (void)x;
-    room_popup(y, l);
+    (void)n; (void)x;
+    room_popup(g, y, l);
 }
 
 static gboolean main_closed(GtkWidget *w, GdkEvent *e, gpointer d)

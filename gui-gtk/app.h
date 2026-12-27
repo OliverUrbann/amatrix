@@ -184,6 +184,7 @@ void do_action(int id, ChatWin *w, GtkWidget *parent);
 int action_enabled(int id, const Room *r, ChatWin *w);
 int menu_item_enabled(const char *title);
 GtkWidget *make_menubar(GtkWidget *win, ChatWin *w, GtkWidget ***items);
+void popup_menu(GtkWidget *menu, GtkGesture *g);
 GtkWidget *make_popup(const int *ids, ChatWin *w, GtkWidget *parent);
 void update_menus(void);
 extern char *pending_password;
